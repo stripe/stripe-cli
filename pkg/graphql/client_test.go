@@ -38,6 +38,7 @@ func TestNewClientSendsCredentialsAndPreviewVersion(t *testing.T) {
 		assert.Equal(t, "Bearer "+testAPIKey, r.Header.Get("Authorization"))
 		assert.Equal(t, requests.StripePreviewVersionHeaderValue, r.Header.Get("Stripe-Version"))
 		assert.Empty(t, r.Header.Get("Stripe-Context"))
+		assert.Equal(t, `service="stripe-cli"; project="developer-tools"; operation="ListIntegHlthAlerts"`, r.Header.Get("X-Request-Source"))
 
 		var body struct {
 			OperationName string                 `json:"operationName"`
@@ -190,6 +191,11 @@ func TestWithWorkspaceContext_Sandbox(t *testing.T) {
 		_, err := withWorkspaceContext(context.Background(), opts, sandbox)
 		require.ErrorContains(t, err, "could not resolve the workspace for acct_sandbox: boom")
 	})
+}
+
+func TestRequestSource(t *testing.T) {
+	assert.Equal(t, `service="stripe-cli"; project="developer-tools"; operation="ListIntegHlthAlerts"`, requestSource("ListIntegHlthAlerts"))
+	assert.Equal(t, `service="stripe-cli"; project="developer-tools"; operation="<unknown>"`, requestSource(""))
 }
 
 func TestHostForAccessBaseURL(t *testing.T) {

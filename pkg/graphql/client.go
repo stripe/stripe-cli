@@ -30,6 +30,11 @@ const (
 
 	defaultPath    = "/graphql"
 	defaultTimeout = 30 * time.Second
+
+	// requestSourceService and requestSourceProject identify the CLI and the
+	// team that owns it in the X-Request-Source header.
+	requestSourceService = "stripe-cli"
+	requestSourceProject = "developer-tools"
 )
 
 // getWorkspaceContext and getContextStatuses are variables so tests can stub
@@ -103,7 +108,9 @@ func NewClient(ctx context.Context, opts Options) (genqlient.Client, error) {
 		},
 	}
 
-	return genqlient.NewClient("https://"+opts.Host+defaultPath, httpClient), nil
+	return &requestSourceClient{
+		Client: genqlient.NewClient("https://"+opts.Host+defaultPath, httpClient),
+	}, nil
 }
 
 // withWorkspaceContext replaces the account ID (acct_...) in OAuth credentials'
@@ -161,7 +168,35 @@ func sandboxWorkspaceID(ctx context.Context, opts Options, creds stripe.Credenti
 	return "", nil
 }
 
-// authTransport adds the CLI's auth and Stripe-Version headers to each request.
+// operationNameKey is the context key requestSourceClient stores the GraphQL
+// operation name under, so authTransport can include it in X-Request-Source.
+type operationNameKey struct{}
+
+// requestSourceClient passes each request's operation name to authTransport
+// through the request context.
+type requestSourceClient struct {
+	genqlient.Client
+}
+
+func (c *requestSourceClient) MakeRequest(ctx context.Context, req *genqlient.Request, resp *genqlient.Response) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return c.Client.MakeRequest(context.WithValue(ctx, operationNameKey{}, req.OpName), req, resp)
+}
+
+// requestSource formats the X-Request-Source header the way the gateway parses
+// it: quoted key="value" attributes separated by semicolons. See
+// go/x-request-source.
+func requestSource(operation string) string {
+	if operation == "" {
+		operation = "<unknown>"
+	}
+	return fmt.Sprintf(`service="%s"; project="%s"; operation="%s"`, requestSourceService, requestSourceProject, operation)
+}
+
+// authTransport adds the CLI's auth, Stripe-Version, and X-Request-Source
+// headers to each request.
 type authTransport struct {
 	creds         stripe.Credentials
 	stripeVersion string
@@ -172,6 +207,8 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	t.creds.SetRequestHeaders(req)
 	req.Header.Set("Stripe-Version", t.stripeVersion)
+	operation, _ := req.Context().Value(operationNameKey{}).(string)
+	req.Header.Set("X-Request-Source", requestSource(operation))
 
 	return t.base.RoundTrip(req)
 }
