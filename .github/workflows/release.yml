@@ -38,11 +38,11 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TAG: ${{ github.ref_name }}
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_STRIPE_CLI_PRS_WEBHOOK_URL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_STRIPE_CLI_DEV_WEBHOOK_URL }}
         shell: bash
         run: |
           if [ -z "$SLACK_WEBHOOK_URL" ]; then
-            echo "::warning::SLACK_STRIPE_CLI_PRS_WEBHOOK_URL is not set; skipping notification"
+            echo "::warning::SLACK_STRIPE_CLI_DEV_WEBHOOK_URL is not set; skipping notification"
             exit 0
           fi
 
