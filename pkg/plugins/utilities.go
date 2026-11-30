@@ -1227,7 +1227,7 @@ type remoteResourceNotFoundError struct {
 }
 
 func (e *remoteResourceNotFoundError) Error() string {
-	return fmt.Sprintf("remote resource not found: url=%s", e.URL)
+	return fmt.Sprintf("remote resource not found (HTTP 404): url=%s", e.URL)
 }
 
 func normalizePluginMetadataError(pluginName string, err error) error {
@@ -1296,11 +1296,14 @@ func FetchRemoteResource(ctx context.Context, url string) ([]byte, error) {
 		return nil, err
 	}
 
+	defer resp.Body.Close()
+
 	if resp.StatusCode == http.StatusNotFound {
 		return nil, &remoteResourceNotFoundError{URL: url}
 	}
-
-	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return nil, errorcategory.Errorf(errorcategory.Network, "failed to download %s: HTTP %s", url, resp.Status)
+	}
 
 	body, err := io.ReadAll(resp.Body)
 
