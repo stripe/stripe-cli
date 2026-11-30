@@ -361,6 +361,15 @@ func credentialsFromPerformer(client stripe.RequestPerformer) stripe.Credentials
 }
 
 func (rb *Base) performRequest(ctx context.Context, client stripe.RequestPerformer, path string, params *RequestParameters, data string, errOnStatus bool, additionalConfigure func(req *http.Request) error) ([]byte, error) {
+	// Every Base request funnels through here, so check the destination once
+	// rather than relying on each caller to validate --api-base before
+	// credentials are attached.
+	if stripeClient, ok := client.(*stripe.Client); ok && stripeClient.BaseURL != nil {
+		if err := stripe.ValidateAPIBaseURL(stripeClient.BaseURL.String()); err != nil {
+			return []byte{}, err
+		}
+	}
+
 	customHeaders, err := parseCustomHeaders(params.headers)
 	if err != nil {
 		return []byte{}, err

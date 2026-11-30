@@ -161,3 +161,21 @@ func TestGetContextStatuses_ErrOnStatus(t *testing.T) {
 	})
 	require.Error(t, err)
 }
+
+func TestGetContextStatuses_RejectsDisallowedAPIBase(t *testing.T) {
+	requestCount := 0
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+	}))
+	defer ts.Close()
+
+	// Login passes its --api-base here along with a freshly issued token. The
+	// allowlist accepts loopback IPs but not the name "localhost", so this
+	// reaches the test server only if validation is skipped.
+	creds := stripe.NewOAKCredentials("oak_test_123", "acct_live", true)
+	_, err := GetContextStatuses(context.Background(), strings.Replace(ts.URL, "127.0.0.1", "localhost", 1), nil, creds, []ContextStatusQuery{
+		{AccountID: "acct_111", Livemode: true},
+	})
+	require.ErrorContains(t, err, "invalid API base URL")
+	require.Zero(t, requestCount)
+}

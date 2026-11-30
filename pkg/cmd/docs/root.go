@@ -226,6 +226,10 @@ func (r *RootCommand) withSetup(run func(*cobra.Command, []string) error) func(*
 // setup initializes the logger, renderer, and docs client from parsed flags and
 // stored credentials. It runs once per invocation, via withSetup.
 func (r *RootCommand) setup() error {
+	if err := stripe.ValidateAPIBaseURL(r.apiBaseURL); err != nil {
+		return err
+	}
+
 	r.initLogger()
 	r.initRenderer()
 	if r.client != nil {

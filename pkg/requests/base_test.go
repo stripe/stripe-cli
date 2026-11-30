@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1167,4 +1168,34 @@ func TestParseJSONDataFlag(t *testing.T) {
 		require.Nil(t, err)
 		require.Equal(t, map[string]interface{}{"key": "x=y"}, data)
 	})
+}
+
+func TestMakeRequest_RejectsDisallowedAPIBase(t *testing.T) {
+	requestCount := 0
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+	}))
+	defer ts.Close()
+
+	// The allowlist accepts loopback IPs but not the name "localhost", so this
+	// reaches the test server only if validation is skipped.
+	apiBase := strings.Replace(ts.URL, "127.0.0.1", "localhost", 1)
+	creds := stripe.NewAPIKeyCredentials("sk_test_1234")
+
+	rb := Base{APIBaseURL: apiBase, Method: http.MethodGet}
+	_, err := rb.MakeRequest(context.Background(), creds, "/v1/charges", &RequestParameters{}, nil, true, nil)
+	require.ErrorContains(t, err, "invalid API base URL")
+
+	rb = Base{APIBaseURL: apiBase, Method: http.MethodPost}
+	_, err = rb.MakeMultiPartRequest(context.Background(), creds, "/v1/files", &RequestParameters{}, true)
+	require.ErrorContains(t, err, "invalid API base URL")
+
+	baseURL, err := url.Parse(apiBase)
+	require.NoError(t, err)
+	client := &stripe.Client{BaseURL: baseURL, Credentials: creds}
+	rb = Base{Method: http.MethodGet}
+	_, err = rb.MakeRequestWithClient(context.Background(), client, "/v1/charges", &RequestParameters{}, nil, true, nil)
+	require.ErrorContains(t, err, "invalid API base URL")
+
+	require.Zero(t, requestCount)
 }

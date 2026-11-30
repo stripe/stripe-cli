@@ -2114,7 +2114,7 @@ func TestSandboxListCmd_Surface(t *testing.T) {
 	cmd.cmd.SetErr(&stderr)
 	cmd.cmd.SilenceUsage = true
 	cmd.cmd.SilenceErrors = true
-	cmd.cmd.SetArgs([]string{"--api-base=http://example.test"})
+	cmd.cmd.SetArgs([]string{"--api-base=http://127.0.0.1:1"})
 	require.NoError(t, cmd.cmd.Execute())
 	assert.Empty(t, stdout.String())
 	assert.Equal(t, "No sandboxes are explicitly authorized to this CLI session beneath the active live account acct_live.\nRun `stripe login` to authorize existing sandboxes.\nCheck Dashboard to see all sandboxes you can access.\n", stderr.String())
@@ -2144,7 +2144,7 @@ func TestSandboxDeleteCmd_Success(t *testing.T) {
 	client := &fakeSandboxDeleteClient{deleted: sandbox.DeletedSandbox{AccountID: "acct_target", Name: "Target sandbox"}}
 	command := newSandboxDeleteCmd()
 	command.client = client
-	command.cmd.SetArgs([]string{"--api-base=http://example.test", "--confirm", "  acct_target  "})
+	command.cmd.SetArgs([]string{"--api-base=http://127.0.0.1:1", "--confirm", "  acct_target  "})
 
 	var stdout, stderr bytes.Buffer
 	command.cmd.SetOut(&stdout)
@@ -2273,4 +2273,53 @@ func TestSandboxDeleteCmd_DeletesAfterConfirmation(t *testing.T) {
 	require.NoError(t, command.cmd.Execute())
 	require.Equal(t, []string{"acct_target"}, client.calls)
 	require.Equal(t, "Delete sandbox acct_target?\nThis action cannot be undone.\nContinue? [y/N]: Deleted sandbox \"Target sandbox\" (acct_target)\n", stdout.String())
+}
+
+func TestSandboxManagementCommandsRejectDisallowedAPIBase(t *testing.T) {
+	createClient := &fakeSandboxCreateClient{}
+	deleteClient := &fakeSandboxDeleteClient{}
+	tests := []struct {
+		name string
+		run  func() error
+	}{
+		{
+			name: "create",
+			run: func() error {
+				command := newSandboxCreateCmd()
+				command.client = createClient
+				command.cmd.SetArgs([]string{"--api-base=http://attacker.example", "My sandbox"})
+				return command.cmd.Execute()
+			},
+		},
+		{
+			name: "list",
+			run: func() error {
+				command := newSandboxListCmd()
+				command.client = fakeSandboxListClient{err: errors.New("unexpected ListAccessible call")}
+				command.cmd.SetArgs([]string{"--api-base=http://attacker.example"})
+				return command.cmd.Execute()
+			},
+		},
+		{
+			name: "delete",
+			run: func() error {
+				command := newSandboxDeleteCmd()
+				command.client = deleteClient
+				command.cmd.SetArgs([]string{"--api-base=http://attacker.example", "--confirm", "acct_target"})
+				return command.cmd.Execute()
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cleanup := setupSandboxTestConfig(t)
+			defer cleanup()
+
+			err := test.run()
+			require.ErrorContains(t, err, "invalid API base URL")
+		})
+	}
+	assert.Empty(t, createClient.calls)
+	assert.Empty(t, deleteClient.calls)
 }
