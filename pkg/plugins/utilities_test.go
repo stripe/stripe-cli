@@ -1823,36 +1823,31 @@ func TestResolveInstallBaseURLs(t *testing.T) {
 	}
 }
 
-func TestFetchRemoteResourceRejectsUnsuccessfulResponses(t *testing.T) {
-	for _, status := range []int{http.StatusMultipleChoices, http.StatusForbidden, http.StatusNotFound, http.StatusBadGateway} {
+func TestFetchRemoteResourceHTTPStatus(t *testing.T) {
+	payload := []byte{0, 1, 0xff}
+	for _, status := range []int{http.StatusCreated, http.StatusMultipleChoices, http.StatusForbidden, http.StatusNotFound, http.StatusBadGateway} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				http.Error(w, "download unavailable", status)
+				w.WriteHeader(status)
+				_, _ = w.Write(payload)
 			}))
 			defer server.Close()
 
 			url := server.URL + "/plugin"
 			body, err := FetchRemoteResource(context.Background(), url)
-			require.ErrorContains(t, err, fmt.Sprint(status))
+			if status == http.StatusCreated {
+				require.NoError(t, err)
+				assert.Equal(t, payload, body)
+				return
+			}
+
+			require.ErrorContains(t, err, fmt.Sprintf("HTTP %d", status))
 			assert.Contains(t, err.Error(), url)
 			assert.Nil(t, body)
 			var notFound *remoteResourceNotFoundError
 			assert.Equal(t, status == http.StatusNotFound, errors.As(err, &notFound))
 		})
 	}
-}
-
-func TestFetchRemoteResourceReturnsSuccessBody(t *testing.T) {
-	payload := []byte{0, 1, 0xff}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write(payload)
-	}))
-	defer server.Close()
-
-	body, err := FetchRemoteResource(context.Background(), server.URL)
-	require.NoError(t, err)
-	assert.Equal(t, payload, body)
 }
 
 // The cheap half of cancellation: a context that is already done should not reach
