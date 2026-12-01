@@ -18,7 +18,8 @@ assert(platform, 'tests require a supported platform');
 
 function fixture(t, scoped = true) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cli-resolution-')));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  // Windows can briefly keep the fixture executable locked after the shim exits.
+  t.after(() => fs.promises.rm(root, { recursive: true, force: true, maxRetries: 10 }));
   const wrapper = scoped
     ? path.join(root, 'project', 'node_modules', '@stripe', 'cli')
     : path.join(root, 'project', 'wrapper');
