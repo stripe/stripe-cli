@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	cfgpkg "github.com/stripe/stripe-cli/pkg/config"
+	"github.com/stripe/stripe-cli/pkg/errorcategory"
 	"github.com/stripe/stripe-cli/pkg/requests"
 	"github.com/stripe/stripe-cli/pkg/stripe"
 	"github.com/stripe/stripe-cli/pkg/validators"
@@ -1821,6 +1822,65 @@ func TestResolveInstallBaseURLs(t *testing.T) {
 			require.Equal(t, tt.wantDashboard, gotDashboard)
 		})
 	}
+}
+
+func TestFetchRemoteResourceHTTPStatus(t *testing.T) {
+	payload := []byte{0, 1, 0xff}
+	tests := []struct {
+		status       int
+		wantCategory errorcategory.Category // empty means success
+	}{
+		{status: http.StatusOK},
+		{status: http.StatusCreated},
+		{status: http.StatusMultipleChoices, wantCategory: errorcategory.Network},
+		{status: http.StatusForbidden, wantCategory: errorcategory.API},
+		{status: http.StatusNotFound, wantCategory: errorcategory.API},
+		{status: http.StatusBadGateway, wantCategory: errorcategory.Network},
+	}
+	for _, tt := range tests {
+		t.Run(http.StatusText(tt.status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.status)
+				_, _ = w.Write(payload)
+			}))
+			defer server.Close()
+
+			url := server.URL + "/plugin"
+			body, err := FetchRemoteResource(context.Background(), url+"?X-Amz-Signature=secret")
+			if tt.wantCategory == "" {
+				require.NoError(t, err)
+				assert.Equal(t, payload, body)
+				return
+			}
+
+			require.ErrorContains(t, err, fmt.Sprintf("HTTP %d", tt.status))
+			assert.Contains(t, err.Error(), url)
+			assert.NotContains(t, err.Error(), "secret")
+			assert.Nil(t, body)
+			category, ok := errorcategory.Get(err)
+			require.True(t, ok)
+			assert.Equal(t, tt.wantCategory, category)
+			var notFound *remoteResourceNotFoundError
+			assert.Equal(t, tt.status == http.StatusNotFound, errors.As(err, &notFound))
+		})
+	}
+}
+
+func TestFetchRemoteResourceRedirectToErrorStatus(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/plugin" {
+			http.Redirect(w, r, "/denied", http.StatusFound)
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte("<html>access denied</html>"))
+	}))
+	defer server.Close()
+
+	body, err := FetchRemoteResource(context.Background(), server.URL+"/plugin")
+
+	require.ErrorContains(t, err, "HTTP 403")
+	assert.Nil(t, body)
 }
 
 // The cheap half of cancellation: a context that is already done should not reach
