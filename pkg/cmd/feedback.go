@@ -375,14 +375,9 @@ func textPrompt(label string, validator promptui.ValidateFunc) (string, error) {
 }
 
 func (feedback *feedbackCmd) submitFeedback(cmd *cobra.Command, creds stripe.Credentials) (*feedbackResponse, error) {
-	baseURL, err := url.Parse(feedback.apiBaseURL)
+	client, err := stripe.NewClient(feedback.apiBaseURL, stripe.WithCredentials(creds))
 	if err != nil {
 		return nil, err
-	}
-
-	client := &stripe.Client{
-		BaseURL:     baseURL,
-		Credentials: creds,
 	}
 
 	message := sanitizeText(feedback.message)

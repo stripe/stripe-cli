@@ -101,10 +101,9 @@ func NewClient(ctx context.Context, opts Options) (genqlient.Client, error) {
 
 	httpClient := &http.Client{
 		Timeout: defaultTimeout,
-		Transport: &authTransport{
-			creds:         creds,
+		Transport: &headerTransport{
 			stripeVersion: opts.StripeVersion,
-			base:          opts.Transport,
+			base:          stripe.NewCredentialTransport(stripe.GraphQLDestination, creds, opts.Transport),
 		},
 	}
 
@@ -169,10 +168,10 @@ func sandboxWorkspaceID(ctx context.Context, opts Options, creds stripe.Credenti
 }
 
 // operationNameKey is the context key requestSourceClient stores the GraphQL
-// operation name under, so authTransport can include it in X-Request-Source.
+// operation name under, so headerTransport can include it in X-Request-Source.
 type operationNameKey struct{}
 
-// requestSourceClient passes each request's operation name to authTransport
+// requestSourceClient passes each request's operation name to headerTransport
 // through the request context.
 type requestSourceClient struct {
 	genqlient.Client
@@ -195,17 +194,16 @@ func requestSource(operation string) string {
 	return fmt.Sprintf(`service="%s"; project="%s"; operation="%s"`, requestSourceService, requestSourceProject, operation)
 }
 
-// authTransport adds the CLI's auth, Stripe-Version, and X-Request-Source
-// headers to each request.
-type authTransport struct {
-	creds         stripe.Credentials
+// headerTransport adds the CLI's Stripe-Version and X-Request-Source headers to
+// each request. Credentials are added by the stripe.CredentialTransport it
+// wraps, which only sends them to a Stripe GraphQL gateway.
+type headerTransport struct {
 	stripeVersion string
 	base          http.RoundTripper
 }
 
-func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+func (t *headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
-	t.creds.SetRequestHeaders(req)
 	req.Header.Set("Stripe-Version", t.stripeVersion)
 	operation, _ := req.Context().Value(operationNameKey{}).(string)
 	req.Header.Set("X-Request-Source", requestSource(operation))

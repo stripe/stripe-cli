@@ -111,7 +111,7 @@ func (c *Client) Authorize(ctx context.Context, req CreateSessionRequest) (*Stri
 		code, message := parseErrorCodeAndMessage(body)
 		var hasOAKContext bool
 		if stripeClient, ok := c.client.(*stripe.Client); ok {
-			hasOAKContext = stripeClient.Credentials.OAKContext != ""
+			hasOAKContext = stripeClient.Credentials().OAKContext != ""
 		}
 		return nil, &AuthorizeHTTPError{
 			StatusCode:    resp.StatusCode,

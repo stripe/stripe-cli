@@ -4,7 +4,6 @@ package acct
 import (
 	"context"
 	"encoding/json"
-	"net/url"
 
 	"github.com/stripe/stripe-cli/pkg/stripe"
 )
@@ -27,14 +26,9 @@ type Dashboard struct {
 
 // GetUserAccount retrieves the account information
 func GetUserAccount(ctx context.Context, baseURL string, apiKey string) (*Account, error) {
-	parsedBaseURL, err := url.Parse(baseURL)
+	client, err := stripe.NewClient(baseURL, stripe.WithCredentials(stripe.NewAPIKeyCredentials(apiKey)))
 	if err != nil {
 		return nil, err
-	}
-
-	client := &stripe.Client{
-		BaseURL:     parsedBaseURL,
-		Credentials: stripe.NewAPIKeyCredentials(apiKey),
 	}
 
 	resp, err := client.PerformRequest(ctx, "GET", "/v1/account", "", nil)

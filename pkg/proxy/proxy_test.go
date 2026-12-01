@@ -102,7 +102,7 @@ func TestInit_UseConfiguredWebhooks_APIError(t *testing.T) {
 	baseURL, _ := url.Parse(ts.URL)
 
 	cfg := Config{
-		Client:                &stripe.Client{Credentials: stripe.NewAPIKeyCredentials("sk_test_123"), BaseURL: baseURL},
+		Client:                newTestStripeClient(t, baseURL, stripe.NewAPIKeyCredentials("sk_test_123")),
 		UseConfiguredWebhooks: true,
 		ForwardURL:            "http://localhost:1234",
 	}
@@ -123,7 +123,7 @@ func TestInit_UseConfiguredWebhooks_NoEndpoints(t *testing.T) {
 	baseURL, _ := url.Parse(ts.URL)
 
 	cfg := Config{
-		Client:                &stripe.Client{Credentials: stripe.NewAPIKeyCredentials("sk_test_123"), BaseURL: baseURL},
+		Client:                newTestStripeClient(t, baseURL, stripe.NewAPIKeyCredentials("sk_test_123")),
 		UseConfiguredWebhooks: true,
 		ForwardURL:            "http://localhost:1234",
 	}
@@ -271,7 +271,7 @@ func TestRun_RetryOnAuthorizationServerError(t *testing.T) {
 	baseURL, _ := url.Parse(ts.URL)
 
 	cfg := Config{
-		Client: &stripe.Client{Credentials: stripe.NewAPIKeyCredentials("sk_test_123"), BaseURL: baseURL},
+		Client: newTestStripeClient(t, baseURL, stripe.NewAPIKeyCredentials("sk_test_123")),
 		OutCh:  make(chan websocket.IElement, 2),
 	}
 	p, err := Init(context.Background(), &cfg)
@@ -296,7 +296,7 @@ func TestRun_NoRetryOnAuthorizationClientError(t *testing.T) {
 	baseURL, _ := url.Parse(ts.URL)
 
 	cfg := Config{
-		Client: &stripe.Client{Credentials: stripe.NewAPIKeyCredentials("sk_test_123"), BaseURL: baseURL},
+		Client: newTestStripeClient(t, baseURL, stripe.NewAPIKeyCredentials("sk_test_123")),
 		OutCh:  make(chan websocket.IElement, 2),
 	}
 	p, err := Init(context.Background(), &cfg)
@@ -321,7 +321,7 @@ func TestRun_NoRetryOnAuthorizationClientError_TooManyRequests(t *testing.T) {
 	baseURL, _ := url.Parse(ts.URL)
 
 	cfg := Config{
-		Client: &stripe.Client{Credentials: stripe.NewAPIKeyCredentials("sk_test_123"), BaseURL: baseURL},
+		Client: newTestStripeClient(t, baseURL, stripe.NewAPIKeyCredentials("sk_test_123")),
 		OutCh:  make(chan websocket.IElement, 2),
 	}
 	p, err := Init(context.Background(), &cfg)
@@ -335,4 +335,11 @@ func TestRun_NoRetryOnAuthorizationClientError_TooManyRequests(t *testing.T) {
 	category, ok := errorcategory.Get(err)
 	require.True(t, ok)
 	require.Equal(t, errorcategory.RateLimit, category)
+}
+
+func newTestStripeClient(t *testing.T, baseURL *url.URL, creds stripe.Credentials) *stripe.Client {
+	t.Helper()
+	client, err := stripe.NewClient(baseURL.String(), stripe.WithCredentials(creds))
+	require.NoError(t, err)
+	return client
 }

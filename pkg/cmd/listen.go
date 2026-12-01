@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"os/signal"
 	"regexp"
@@ -195,9 +194,9 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	apiBase, err := url.Parse(lc.apiBaseURL)
+	client, err := stripe.NewClient(lc.apiBaseURL, stripe.WithCredentials(creds))
 	if err != nil {
-		return fmt.Errorf("failed to parse API base url: %w", err)
+		return err
 	}
 
 	ctx := withSIGTERMCancel(cmd.Context(), func() {
@@ -205,11 +204,6 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 			"prefix": "proxy.Proxy.Run",
 		}).Debug("Ctrl+C received, cleaning up...")
 	})
-
-	client := &stripe.Client{
-		BaseURL:     apiBase,
-		Credentials: creds,
-	}
 
 	// --print-secret option
 	if lc.onlyPrintSecret {

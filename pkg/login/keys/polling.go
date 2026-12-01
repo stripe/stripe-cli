@@ -48,10 +48,12 @@ func PollForKey(ctx context.Context, pollURL string, interval time.Duration, max
 		return nil, nil, err
 	}
 
+	// The CLI stores the API keys this returns, so only poll the Dashboard,
+	// which is where /stripecli/auth issues poll URLs.
 	baseURL := &url.URL{Scheme: parsedURL.Scheme, Host: parsedURL.Host}
-
-	client := &stripe.Client{
-		BaseURL: baseURL,
+	client, err := stripe.NewDashboardClient(baseURL.String())
+	if err != nil {
+		return nil, nil, err
 	}
 
 	var count = 0
