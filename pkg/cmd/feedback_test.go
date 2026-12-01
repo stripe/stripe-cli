@@ -209,10 +209,10 @@ func TestFeedbackNonInteractiveValidation(t *testing.T) {
 			cleanup := setupFeedbackTestConfig(t, feedbackInput.apiKey)
 			defer cleanup()
 
-			// ".invalid" never resolves (RFC 2606), so a bug that skipped
-			// validation and actually dialed out would fail on a DNS error
-			// here rather than silently passing.
-			feedbackCommand := newTestFeedbackCmd("http://example.invalid")
+			// Nothing listens on port 1, so a bug that skipped validation and
+			// actually dialed out would fail on a connection error here
+			// rather than silently passing.
+			feedbackCommand := newTestFeedbackCmd("http://127.0.0.1:1")
 			feedbackInput.applyTo(feedbackCommand)
 
 			err := runFeedback(feedbackCommand)
@@ -424,4 +424,25 @@ func TestFeedbackMissingRequiredFields(t *testing.T) {
 
 	feedbackCommand.sentiment = ""
 	assert.Equal(t, []string{"--sentiment", "--context"}, feedbackCommand.missingRequiredFields())
+}
+
+func TestFeedbackRejectsDisallowedAPIBase(t *testing.T) {
+	feedbackInput := validFeedbackCase()
+	cleanup := setupFeedbackTestConfig(t, feedbackInput.apiKey)
+	defer cleanup()
+
+	requestCount := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+	}))
+	defer server.Close()
+
+	// The allowlist accepts loopback IPs but not the name "localhost", so this
+	// reaches the test server only if validation is skipped.
+	feedbackCommand := newTestFeedbackCmd(strings.Replace(server.URL, "127.0.0.1", "localhost", 1))
+	feedbackInput.applyTo(feedbackCommand)
+
+	err := runFeedback(feedbackCommand)
+	require.ErrorContains(t, err, "invalid API base URL")
+	assert.Zero(t, requestCount)
 }

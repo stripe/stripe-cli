@@ -54,6 +54,10 @@ func NewKeysPermissionsCmd(parentCmd *cobra.Command, cfg *config.Config) {
 }
 
 func (kpc *KeysPermissionsCmd) runKeysPermissionsCmd(cmd *cobra.Command, args []string) error {
+	if err := stripe.ValidateAPIBaseURL(kpc.apiBaseURL); err != nil {
+		return err
+	}
+
 	apiKey, err := kpc.cfg.Profile.GetAPIKey(false)
 	if err != nil {
 		return err

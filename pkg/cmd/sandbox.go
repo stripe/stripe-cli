@@ -169,6 +169,9 @@ func (scc *sandboxCreateCmd) runSandboxCreateCmd(cmd *cobra.Command, args []stri
 	if err := login.ValidateAccessBaseURL(rootAccessBaseURL); err != nil {
 		return err
 	}
+	if err := stripe.ValidateAPIBaseURL(scc.apiBaseURL); err != nil {
+		return err
+	}
 
 	if !Config.Profile.HasOverrideAPIKey() {
 		uat, err := Config.Profile.GetUAT()
@@ -812,6 +815,10 @@ The table on stdout includes each sandbox's name, account ID, and access setting
 }
 
 func (slc *sandboxListCmd) runSandboxListCmd(cmd *cobra.Command, args []string) error {
+	if err := stripe.ValidateAPIBaseURL(slc.apiBase); err != nil {
+		return err
+	}
+
 	client := slc.client
 	if client == nil {
 		client = sandbox.NewManagementClient(slc.apiBase, Config.GetProfile())
@@ -896,6 +903,10 @@ func newSandboxDeleteCmd() *sandboxDeleteCmd {
 }
 
 func (sdc *sandboxDeleteCmd) runSandboxDeleteCmd(cmd *cobra.Command, args []string) error {
+	if err := stripe.ValidateAPIBaseURL(sdc.apiBase); err != nil {
+		return err
+	}
+
 	stripeAccount := strings.TrimSpace(args[0])
 	switch {
 	case stripeAccount == "":

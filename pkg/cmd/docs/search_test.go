@@ -219,3 +219,32 @@ func TestSearchCommand_NoTUI_FallsBackToHTTP(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, stripANSI(out.String()), "Payments")
 }
+
+func TestDocsCommandsRejectDisallowedAPIBase(t *testing.T) {
+	requestCount := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+	}))
+	defer server.Close()
+
+	// The allowlist accepts loopback IPs but not the name "localhost", so this
+	// reaches the test server only if validation is skipped.
+	apiBase := strings.Replace(server.URL, "127.0.0.1", "localhost", 1)
+
+	for _, args := range [][]string{
+		{"search", "webhooks"},
+		{"/webhooks"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			client := docs.NewClient("test").WithOptions(docs.WithBaseURL(server.URL))
+			root := cmd.New().WithOptions(cmd.WithClient(client)).Root()
+			root.SetOut(&bytes.Buffer{})
+			root.SetErr(&bytes.Buffer{})
+			root.SetArgs(append(args, "--no-pager", "--non-interactive", "--api-base", apiBase))
+
+			err := root.ExecuteContext(context.Background())
+			require.ErrorContains(t, err, "invalid API base URL")
+		})
+	}
+	assert.Zero(t, requestCount)
+}
