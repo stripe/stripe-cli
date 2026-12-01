@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptrace"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -1263,16 +1264,31 @@ func (e *ErrPluginNotFound) Error() string {
 	return fmt.Sprintf("could not find an available release for plugin %q; check the plugin name and run 'stripe whoami' to verify the active account", e.Name)
 }
 
+// redactURL drops user info, the query string and the fragment from a download
+// URL before it appears in an error, because signed URLs carry credentials there.
+func redactURL(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "<unparseable URL>"
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.ForceQuery = false
+	u.Fragment = ""
+	u.RawFragment = ""
+	return u.String()
+}
+
 // FetchRemoteResource returns the remote resource body.
 //
 // The context covers the body transfer, not just getting a response, because the
 // resource this fetches is a plugin binary: by the time the wait is long enough to
 // be worth abandoning, the download has already started. Canceling only the
 // handshake would leave Ctrl+C with nothing to interrupt.
-func FetchRemoteResource(ctx context.Context, url string) ([]byte, error) {
+func FetchRemoteResource(ctx context.Context, rawURL string) ([]byte, error) {
 	t := &requests.TracedTransport{}
 
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", rawURL, nil)
 
 	if err != nil {
 		return nil, err
@@ -1299,10 +1315,16 @@ func FetchRemoteResource(ctx context.Context, url string) ([]byte, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, &remoteResourceNotFoundError{URL: url}
+		return nil, errorcategory.With(&remoteResourceNotFoundError{URL: redactURL(rawURL)}, errorcategory.API)
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return nil, errorcategory.Errorf(errorcategory.Network, "failed to download %s: HTTP %s", url, resp.Status)
+		// A 4xx means the server refused the request (an expired signed URL, a bucket
+		// policy); only a 5xx or another unexpected status points at the network or CDN.
+		category := errorcategory.Network
+		if resp.StatusCode >= http.StatusBadRequest && resp.StatusCode < http.StatusInternalServerError {
+			category = errorcategory.API
+		}
+		return nil, errorcategory.Errorf(category, "failed to download %s: HTTP %s", redactURL(rawURL), resp.Status)
 	}
 
 	body, err := io.ReadAll(resp.Body)
