@@ -143,7 +143,7 @@ func withWorkspaceContext(ctx context.Context, opts Options, creds stripe.Creden
 // liveWorkspaceID looks up a live account's workspace. The workspace_context
 // endpoint only supports live mode.
 func liveWorkspaceID(ctx context.Context, opts Options, creds stripe.Credentials) (string, error) {
-	wc, err := getWorkspaceContext(ctx, opts.APIBaseURL, opts.Profile, creds, true)
+	wc, err := getWorkspaceContext(ctx, opts.APIBaseURL, opts.Profile, creds, true, false)
 	if err != nil {
 		return "", err
 	}
