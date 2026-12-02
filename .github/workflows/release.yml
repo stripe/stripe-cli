@@ -14,6 +14,69 @@ on:
 permissions: {}
 
 jobs:
+  # Works out what is being released, once, for every other job to use, and
+  # summarizes it on the run page for approvers.
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # reads the tag history
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      previous: ${{ steps.version.outputs.previous }}
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The one place the release version is decided. Every other job reads
+      # needs.prepare.outputs.version rather than the ref that started the run.
+      - name: Choose version
+        id: version
+        env:
+          VERSION: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if previous="$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_SHA^" 2>/dev/null)"; then
+            echo "Releasing $VERSION; previous release: $previous"
+            echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No release found before $VERSION; pull requests will not be listed"
+          fi
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: 1.27.3
+          cache: false
+      # Shown on the run page while the release waits for approval, so approvers
+      # can see exactly what they are approving. Informational only, so a
+      # failure here never holds up the release.
+      - name: Summarize the release
+        if: steps.version.outputs.previous != ''
+        continue-on-error: true
+        env:
+          ACTOR: ${{ github.actor }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SERVER_URL: ${{ github.server_url }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git log --first-parent --format=%s "$PREVIOUS..$GITHUB_SHA" \
+            | go run ./internal/releaseapproval/cmd \
+                --format markdown \
+                --server-url "$SERVER_URL" \
+                --repository "$GITHUB_REPOSITORY" \
+                --tag "$VERSION" \
+                --previous-tag "$PREVIOUS" \
+                --commit "$GITHUB_SHA" \
+                --actor "$ACTOR" \
+                --run-url "$RUN_URL" \
+            >> "$GITHUB_STEP_SUMMARY"
+
   canary-tests:
     uses: ./.github/workflows/canary-test.yml
     permissions:
@@ -27,8 +90,8 @@ jobs:
   # tests pass they sit waiting for a reviewer. This job shares their `needs`
   # but has no environment, so it runs at the moment they start waiting.
   notify-approval-needed:
-    needs: [canary-tests]
-    if: github.repository == 'stripe/stripe-cli'
+    needs: [prepare, canary-tests]
+    if: github.repository == 'stripe/stripe-cli' && needs.prepare.outputs.previous != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read # reads the tag history to list the release's pull requests
@@ -58,44 +121,31 @@ jobs:
         with:
           go-version: 1.27.3
           cache: false
-      # Squash merges put "(#123)" at the end of each subject on master, so the
-      # first-parent commits since the previous tag are the release's PRs. This
-      # only needs read access, unlike the generate-notes api.
-      - name: List pull requests
-        if: steps.webhook.outputs.configured == 'true'
-        env:
-          TAG: ${{ github.ref_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if previous_tag="$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null)"; then
-            git log --first-parent --format=%s "$previous_tag..$TAG" > commit-subjects.txt
-          else
-            echo "::warning::No previous tag found; listing no pull requests"
-            : > commit-subjects.txt
-          fi
-          cat commit-subjects.txt
       # The message is built by internal/releaseapproval, which is unit tested.
+      # Squash merges put "(#123)" at the end of each subject on master, so the
+      # first-parent commits since the previous release are the release's PRs.
       - name: Notify Slack
         if: steps.webhook.outputs.configured == 'true'
         env:
           ACTOR: ${{ github.actor }}
-          REPOSITORY: ${{ github.repository }}
+          PREVIOUS: ${{ needs.prepare.outputs.previous }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SERVER_URL: ${{ github.server_url }}
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.prepare.outputs.version }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_STRIPE_CLI_DEV_WEBHOOK_URL }}
         shell: bash
         run: |
           set -euo pipefail
           payload="$(
-            go run ./internal/releaseapproval/cmd \
-              --server-url "$SERVER_URL" \
-              --repository "$REPOSITORY" \
-              --tag "$TAG" \
-              --actor "$ACTOR" \
-              --run-url "$RUN_URL" \
-              < commit-subjects.txt
+            git log --first-parent --format=%s "$PREVIOUS..$GITHUB_SHA" \
+              | go run ./internal/releaseapproval/cmd \
+                  --server-url "$SERVER_URL" \
+                  --repository "$GITHUB_REPOSITORY" \
+                  --tag "$VERSION" \
+                  --previous-tag "$PREVIOUS" \
+                  --commit "$GITHUB_SHA" \
+                  --actor "$ACTOR" \
+                  --run-url "$RUN_URL"
           )"
 
           curl --fail-with-body --silent --show-error \
@@ -105,7 +155,7 @@ jobs:
             "$SLACK_WEBHOOK_URL"
 
   build-mac:
-    needs: [canary-tests]
+    needs: [prepare, canary-tests]
     environment: release
     runs-on: macos-latest
     permissions:
@@ -138,7 +188,7 @@ jobs:
       - name: Generate release notes
         uses: ./.github/actions/generate-release-notes
         with:
-          tag: ${{ github.ref_name }}
+          tag: ${{ needs.prepare.outputs.version }}
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
@@ -159,7 +209,7 @@ jobs:
           MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
 
   build-linux:
-    needs: [canary-tests]
+    needs: [prepare, canary-tests]
     environment: release
     runs-on: ubuntu-22.04
     permissions:
@@ -192,7 +242,7 @@ jobs:
       - name: Generate release notes
         uses: ./.github/actions/generate-release-notes
         with:
-          tag: ${{ github.ref_name }}
+          tag: ${{ needs.prepare.outputs.version }}
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
@@ -206,7 +256,7 @@ jobs:
           ARTIFACTORY_SECRET: ${{ secrets.ARTIFACTORY_SECRET }}
 
   build-windows:
-    needs: [canary-tests]
+    needs: [prepare, canary-tests]
     environment: release
     runs-on: windows-latest
     permissions:
@@ -239,7 +289,7 @@ jobs:
       - name: Generate release notes
         uses: ./.github/actions/generate-release-notes
         with:
-          tag: ${{ github.ref_name }}
+          tag: ${{ needs.prepare.outputs.version }}
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
@@ -276,10 +326,10 @@ jobs:
     # This job runs in the `release` environment so the npm OIDC token carries
     # the environment claim. GitHub asks for approval on each job that uses a
     # protected environment, and only groups jobs into one approval when they
-    # are pending at the same moment. So this job needs only canary-tests,
-    # which puts it in the same approval as the build jobs, and its first step
-    # waits for the builds instead of declaring them in `needs`.
-    needs: [canary-tests]
+    # are pending at the same moment. So this job has the same `needs` as the
+    # build jobs, which puts it in the same approval, and its first step waits
+    # for the builds instead of declaring them in `needs`.
+    needs: [prepare, canary-tests]
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -323,8 +373,10 @@ jobs:
           node-version: '24'
           package-manager-cache: false
 
-      - name: Derive version from tag
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_ENV
+      - name: Derive npm version
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: echo "VERSION=${RELEASE_VERSION#v}" >> $GITHUB_ENV
 
       - name: Download and extract platform binaries from GitHub Release
         run: node npm/scripts/fetch-binaries.js
@@ -334,7 +386,7 @@ jobs:
 
       - name: Stamp version into all package.json files
         # VERSION comes from GITHUB_ENV above; read it as a shell variable so a
-        # crafted tag name cannot expand into the command line.
+        # crafted version cannot expand into the command line.
         run: node npm/scripts/stamp-version.js "$VERSION"
 
       - name: Copy README into each package

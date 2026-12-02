@@ -68,6 +68,8 @@ func release(prs ...PullRequest) Release {
 		ServerURL:    "https://github.com",
 		Repository:   "stripe/stripe-cli",
 		Tag:          "v1.55.17",
+		PreviousTag:  "v1.55.16",
+		Commit:       "a02fbe7d0123456789abcdef0123456789abcdef",
 		Actor:        "vcheung-stripe",
 		RunURL:       "https://github.com/stripe/stripe-cli/actions/runs/1",
 		PullRequests: prs,
@@ -125,5 +127,49 @@ func TestMessage(t *testing.T) {
 		assert.Contains(t, got, fmt.Sprintf("*Pull requests (%d):*", MaxPullRequests+3))
 		assert.Contains(t, got, fmt.Sprintf("|#%d> PR %d\n…and 3 more", MaxPullRequests, MaxPullRequests))
 		assert.NotContains(t, got, fmt.Sprintf("|#%d>", MaxPullRequests+1))
+	})
+}
+
+func TestSummary(t *testing.T) {
+	t.Run("lists every pull request", func(t *testing.T) {
+		r := release(
+			PullRequest{Number: "2234", Title: "List pull requests in the release approval Slack notification"},
+			PullRequest{Number: "2228", Title: "Notify #stripe-cli-dev for release approvals"},
+		)
+		assert.Equal(t, lines(
+			"### Releasing v1.55.17",
+			"",
+			"- Previous release: v1.55.16",
+			"- Commit: [`a02fbe7`](https://github.com/stripe/stripe-cli/commit/a02fbe7d0123456789abcdef0123456789abcdef)",
+			"- Requested by: @vcheung-stripe",
+			"",
+			"#### Pull requests (2)",
+			"",
+			"- [#2234](https://github.com/stripe/stripe-cli/pull/2234) List pull requests in the release approval Slack notification",
+			"- [#2228](https://github.com/stripe/stripe-cli/pull/2228) Notify #stripe-cli-dev for release approvals",
+			"",
+		), Summary(r))
+	})
+
+	t.Run("says when there are no pull requests", func(t *testing.T) {
+		assert.True(t, strings.HasSuffix(Summary(release()), "\nNo pull requests found since the previous release.\n"))
+	})
+
+	t.Run("does not cap the list", func(t *testing.T) {
+		var prs []PullRequest
+		for i := 1; i <= MaxPullRequests+3; i++ {
+			prs = append(prs, PullRequest{Number: fmt.Sprint(i), Title: "PR"})
+		}
+
+		got := Summary(release(prs...))
+
+		assert.Contains(t, got, fmt.Sprintf("[#%d]", MaxPullRequests+3))
+		assert.NotContains(t, got, "more")
+	})
+
+	t.Run("stops titles from opening raw HTML", func(t *testing.T) {
+		got := Summary(release(PullRequest{Number: "1", Title: "Handle <img src=x> & more"}))
+
+		assert.Contains(t, got, ") Handle &lt;img src=x&gt; &amp; more\n")
 	})
 }
