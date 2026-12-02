@@ -791,7 +791,10 @@ func TestEmbeddedMeterSessionAuthorization(t *testing.T) {
 			fxt.Responses["billing_meter_event_session"] = gjson.Parse(`{"authentication_token":"dummy-session-token"}`)
 			req, err := http.NewRequest(http.MethodPost, stream.APIBase+stream.Path, nil)
 			require.NoError(t, err)
-			creds.SetRequestHeaders(req)
+			// stripe.Client sets these from creds before running the configure hook.
+			req.Header.Set("Authorization", "Bearer oak_dummy_selected")
+			req.Header.Set("Stripe-Context", "dummy-context")
+			req.Header.Set("Stripe-Livemode", "false")
 			require.NoError(t, fxt.addCustomHeaders(stream.Headers)(req))
 			assert.Equal(t, "Bearer dummy-session-token", req.Header.Get("Authorization"))
 			assert.Equal(t, "false", req.Header.Get("Stripe-Livemode"))

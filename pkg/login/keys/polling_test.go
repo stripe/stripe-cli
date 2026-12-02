@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -139,4 +140,20 @@ func TestHTTPRequestError(t *testing.T) {
 	require.Contains(t, err.Error(), errorString)
 	require.Nil(t, response)
 	require.Nil(t, account)
+}
+
+func TestPollForKeyRejectsNonDashboardURL(t *testing.T) {
+	var attempts uint64
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddUint64(&attempts, 1)
+	}))
+	defer ts.Close()
+
+	// The Dashboard allowlist accepts loopback IPs but not the name
+	// "localhost", so this reaches the test server only if validation is
+	// skipped.
+	pollURL := strings.Replace(ts.URL, "127.0.0.1", "localhost", 1) + "/stripecli/auth/cliauth_123?secret=secret"
+	_, _, err := PollForKey(context.Background(), pollURL, 1*time.Millisecond, 3)
+	require.ErrorContains(t, err, "invalid dashboard base URL")
+	require.Zero(t, atomic.LoadUint64(&attempts))
 }

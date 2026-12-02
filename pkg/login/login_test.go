@@ -41,7 +41,7 @@ func stubAccessSrv(t *testing.T, ts *httptest.Server) {
 	orig := accessSrvHTTPClient
 	accessSrvHTTPClient = &http.Client{
 		CheckRedirect: orig.CheckRedirect,
-		Transport:     rewriteHostTransport{target: target, base: http.DefaultTransport},
+		Transport:     accessSrvOnlyTransport{base: rewriteHostTransport{target: target, base: http.DefaultTransport}},
 	}
 	t.Cleanup(func() { accessSrvHTTPClient = orig })
 }

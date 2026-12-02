@@ -39,7 +39,7 @@ func TestAuthorize(t *testing.T) {
 	defer ts.Close()
 
 	baseURL, _ := url.Parse(ts.URL)
-	client := NewClient(&stripe.Client{Credentials: stripe.NewAPIKeyCredentials("sk_test_123"), BaseURL: baseURL}, nil)
+	client := NewClient(newTestStripeClient(t, baseURL, stripe.NewAPIKeyCredentials("sk_test_123")), nil)
 
 	session, err := client.Authorize(context.Background(), CreateSessionRequest{
 		DeviceName:        "my-device",
@@ -66,7 +66,7 @@ func TestUserAgent(t *testing.T) {
 	defer ts.Close()
 
 	baseURL, _ := url.Parse(ts.URL)
-	client := NewClient(&stripe.Client{Credentials: stripe.NewAPIKeyCredentials("sk_test_123"), BaseURL: baseURL}, nil)
+	client := NewClient(newTestStripeClient(t, baseURL, stripe.NewAPIKeyCredentials("sk_test_123")), nil)
 
 	_, err := client.Authorize(context.Background(), CreateSessionRequest{
 		DeviceName:        "my-device",
@@ -93,7 +93,7 @@ func TestStripeClientUserAgent(t *testing.T) {
 	defer ts.Close()
 
 	baseURL, _ := url.Parse(ts.URL)
-	client := NewClient(&stripe.Client{Credentials: stripe.NewAPIKeyCredentials("sk_test_123"), BaseURL: baseURL}, nil)
+	client := NewClient(newTestStripeClient(t, baseURL, stripe.NewAPIKeyCredentials("sk_test_123")), nil)
 
 	_, err := client.Authorize(context.Background(), CreateSessionRequest{
 		DeviceName:        "my-device",
@@ -116,7 +116,7 @@ func TestAuthorizeWithURLDeviceMap(t *testing.T) {
 	defer ts.Close()
 
 	baseURL, _ := url.Parse(ts.URL)
-	client := NewClient(&stripe.Client{Credentials: stripe.NewAPIKeyCredentials("sk_test_123"), BaseURL: baseURL}, nil)
+	client := NewClient(newTestStripeClient(t, baseURL, stripe.NewAPIKeyCredentials("sk_test_123")), nil)
 
 	devURLMap := DeviceURLMap{
 		ForwardURL:            "http://localhost:3000/events",
@@ -141,7 +141,7 @@ func TestAuthorizeClientError(t *testing.T) {
 	defer ts.Close()
 
 	baseURL, _ := url.Parse(ts.URL)
-	client := NewClient(&stripe.Client{Credentials: stripe.NewAPIKeyCredentials("sk_test_123"), BaseURL: baseURL}, nil)
+	client := NewClient(newTestStripeClient(t, baseURL, stripe.NewAPIKeyCredentials("sk_test_123")), nil)
 
 	_, err := client.Authorize(context.Background(), CreateSessionRequest{
 		DeviceName:        "my-device",
@@ -165,7 +165,7 @@ func TestAuthorizeMorePermissionsRequiredError(t *testing.T) {
 	defer ts.Close()
 
 	baseURL, _ := url.Parse(ts.URL)
-	client := NewClient(&stripe.Client{Credentials: stripe.NewAPIKeyCredentials("sk_test_123"), BaseURL: baseURL}, nil)
+	client := NewClient(newTestStripeClient(t, baseURL, stripe.NewAPIKeyCredentials("sk_test_123")), nil)
 
 	_, err := client.Authorize(context.Background(), CreateSessionRequest{
 		DeviceName:        "my-device",
@@ -193,7 +193,7 @@ func TestAuthorizeMorePermissionsRequiredError_OAKCredentials(t *testing.T) {
 	defer ts.Close()
 
 	baseURL, _ := url.Parse(ts.URL)
-	client := NewClient(&stripe.Client{Credentials: stripe.NewOAKCredentials("oak_test_123", "acct_a", false), BaseURL: baseURL}, nil)
+	client := NewClient(newTestStripeClient(t, baseURL, stripe.NewOAKCredentials("oak_test_123", "acct_a", false)), nil)
 
 	_, err := client.Authorize(context.Background(), CreateSessionRequest{
 		DeviceName:        "my-device",
@@ -216,7 +216,7 @@ func TestAuthorizeServerError(t *testing.T) {
 	defer ts.Close()
 
 	baseURL, _ := url.Parse(ts.URL)
-	client := NewClient(&stripe.Client{Credentials: stripe.NewAPIKeyCredentials("sk_test_123"), BaseURL: baseURL}, nil)
+	client := NewClient(newTestStripeClient(t, baseURL, stripe.NewAPIKeyCredentials("sk_test_123")), nil)
 
 	_, err := client.Authorize(context.Background(), CreateSessionRequest{
 		DeviceName:        "my-device",
@@ -236,4 +236,11 @@ func TestIsMorePermissionsRequiredError(t *testing.T) {
 	require.False(t, IsMorePermissionsRequiredError(&AuthorizeHTTPError{StatusCode: http.StatusTooManyRequests, ErrorCode: "too_many_requests"}))
 	require.False(t, IsMorePermissionsRequiredError(&AuthorizeHTTPError{StatusCode: http.StatusInternalServerError, ErrorCode: "more_permissions_required"}))
 	require.True(t, IsMorePermissionsRequiredError(&AuthorizeHTTPError{StatusCode: http.StatusForbidden, ErrorCode: "more_permissions_required"}))
+}
+
+func newTestStripeClient(t *testing.T, baseURL *url.URL, creds stripe.Credentials) *stripe.Client {
+	t.Helper()
+	client, err := stripe.NewClient(baseURL.String(), stripe.WithCredentials(creds))
+	require.NoError(t, err)
+	return client
 }

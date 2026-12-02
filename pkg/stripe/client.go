@@ -14,6 +14,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
+	"github.com/stripe/stripe-cli/pkg/errorcategory"
 	"github.com/stripe/stripe-cli/pkg/useragent"
 )
 
@@ -88,8 +89,10 @@ func NewOAKCredentials(token, context string, livemode bool) Credentials {
 	return Credentials{Token: token, OAKContext: context, OAKLivemode: &livemode}
 }
 
-// SetRequestHeaders applies all auth-related headers to req.
-func (c Credentials) SetRequestHeaders(req *http.Request) {
+// setRequestHeaders applies all auth-related headers to req. It's unexported
+// so that credentials are only attached by a Client, whose base URL was
+// validated, or by a CredentialTransport, which checks each request's host.
+func (c Credentials) setRequestHeaders(req *http.Request) {
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
@@ -110,30 +113,116 @@ func (c Credentials) Livemode() bool {
 	return strings.Contains(c.Token, "live")
 }
 
-// Client is the API client used to send requests to Stripe.
+// Client is the API client used to send requests to Stripe. Create one with
+// NewClient or NewDashboardClient: its fields are unexported so that every
+// Client has a base URL that passed the matching allowlist, and credentials
+// can't be pointed at another host after the fact.
 type Client struct {
 	// The base URL (protocol + hostname) used for all requests sent by this
 	// client.
-	BaseURL *url.URL
+	baseURL *url.URL
 
-	// Credentials holds the auth credentials for the request. If Token is
+	// credentials holds the auth credentials for the request. If Token is
 	// empty, the Authorization header is omitted.
-	Credentials Credentials
+	credentials Credentials
 
 	// When this is enabled, request and response headers will be printed to
 	// stdout.
-	Verbose bool
+	verbose bool
 
-	// List of request and response headers that should be printed when Verbose is true.
+	// List of request and response headers that should be printed when verbose is true.
 	// Defaults to the standard set of relevant for Stripe headers.
-	VerbosePrintableHeaders []string
+	verbosePrintableHeaders []string
 
 	// When true, 3xx responses are returned directly instead of being followed.
-	NoFollowRedirects bool
+	noFollowRedirects bool
 
 	// Cached HTTP client, lazily created the first time the Client is used to
 	// send a request.
 	httpClient *http.Client
+}
+
+// ClientOption configures a Client created by NewClient or NewDashboardClient.
+type ClientOption func(*Client)
+
+// WithCredentials sets the credentials sent with every request.
+func WithCredentials(creds Credentials) ClientOption {
+	return func(c *Client) { c.credentials = creds }
+}
+
+// WithVerbose prints request and response headers to stdout when verbose is
+// true.
+func WithVerbose(verbose bool) ClientOption {
+	return func(c *Client) { c.verbose = verbose }
+}
+
+// WithoutRedirects returns 3xx responses directly instead of following them.
+func WithoutRedirects() ClientOption {
+	return func(c *Client) { c.noFollowRedirects = true }
+}
+
+// NewClient returns a Client for the Stripe API at baseURL. It returns an
+// error unless baseURL passes ValidateAPIBaseURL.
+func NewClient(baseURL string, opts ...ClientOption) (*Client, error) {
+	if err := ValidateAPIBaseURL(baseURL); err != nil {
+		return nil, err
+	}
+	return newClient(baseURL, opts)
+}
+
+// NewDashboardClient returns a Client for the Stripe Dashboard at baseURL. It
+// returns an error unless baseURL passes ValidateDashboardBaseURL.
+func NewDashboardClient(baseURL string, opts ...ClientOption) (*Client, error) {
+	if err := ValidateDashboardBaseURL(baseURL); err != nil {
+		return nil, err
+	}
+	return newClient(baseURL, opts)
+}
+
+func newClient(baseURL string, opts []ClientOption) (*Client, error) {
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		return nil, err
+	}
+	c := &Client{baseURL: parsed}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c, nil
+}
+
+// Credentials returns the credentials sent with every request.
+func (c *Client) Credentials() Credentials {
+	return c.credentials
+}
+
+// SetCredentials replaces the credentials sent with later requests, e.g.
+// after an OAuth token refresh. The base URL can't be changed.
+func (c *Client) SetCredentials(creds Credentials) {
+	c.credentials = creds
+}
+
+// AddVerbosePrintableHeaders adds names to the headers printed when verbose
+// output is enabled.
+func (c *Client) AddVerbosePrintableHeaders(names ...string) {
+	if c.verbosePrintableHeaders == nil {
+		c.verbosePrintableHeaders = DefaultPrintableHeaders()
+	}
+	for _, name := range names {
+		if !containsHeaderName(c.verbosePrintableHeaders, name) {
+			c.verbosePrintableHeaders = append(c.verbosePrintableHeaders, name)
+		}
+	}
+	c.httpClient = nil
+}
+
+func containsHeaderName(names []string, name string) bool {
+	for _, existing := range names {
+		if strings.EqualFold(existing, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // RequestPerformer is an interface for executing requests against the Stripe
@@ -144,12 +233,16 @@ type RequestPerformer interface {
 
 // PerformRequest sends a request to Stripe and returns the response.
 func (c *Client) PerformRequest(ctx context.Context, method, path string, params string, configure func(*http.Request) error) (*http.Response, error) {
+	if c.baseURL == nil {
+		return nil, errorcategory.New(errorcategory.Internal, "stripe: Client must be created with NewClient or NewDashboardClient")
+	}
+
 	url, err := url.Parse(path)
 	if err != nil {
 		return nil, err
 	}
 
-	url = c.BaseURL.ResolveReference(url)
+	url = c.baseURL.ResolveReference(url)
 
 	var body io.Reader
 	if method == http.MethodPost {
@@ -172,7 +265,7 @@ func (c *Client) PerformRequest(ctx context.Context, method, path string, params
 	req.Header.Set("User-Agent", useragent.GetEncodedUserAgent())
 	req.Header.Set("X-Stripe-Client-User-Agent", useragent.GetEncodedStripeUserAgent())
 
-	c.Credentials.SetRequestHeaders(req)
+	c.credentials.setRequestHeaders(req)
 
 	if configure != nil {
 		if err := configure(req); err != nil {
@@ -181,8 +274,8 @@ func (c *Client) PerformRequest(ctx context.Context, method, path string, params
 	}
 
 	if c.httpClient == nil {
-		c.httpClient = newHTTPClient(c.Verbose, c.VerbosePrintableHeaders, unixSocketPath)
-		if c.NoFollowRedirects {
+		c.httpClient = newHTTPClient(c.verbose, c.verbosePrintableHeaders, unixSocketPath)
+		if c.noFollowRedirects {
 			c.httpClient.CheckRedirect = func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			}
@@ -208,7 +301,7 @@ func (c *Client) PerformRequest(ctx context.Context, method, path string, params
 
 	// RequestID of the API Request
 	requestID := resp.Header.Get("Request-Id")
-	go sendTelemetryEvent(requestCtx, requestID, c.Credentials.Livemode())
+	go sendTelemetryEvent(requestCtx, requestID, c.credentials.Livemode())
 	return resp, nil
 }
 

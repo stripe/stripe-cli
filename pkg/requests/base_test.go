@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,15 +156,6 @@ func TestParseCustomHeaders(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
-}
-
-func TestAppendUniqueHeaderNames(t *testing.T) {
-	names := appendUniqueHeaderNames(
-		[]string{"Stripe-Version", "X-Existing"},
-		http.Header{"stripe-version": []string{"2020-08-27"}, "X-New": []string{"value"}},
-	)
-
-	require.Equal(t, []string{"Stripe-Version", "X-Existing", "X-New"}, names)
 }
 
 func TestMakeRequest_RefusesWriteThroughPDFSymlink(t *testing.T) {
@@ -1190,11 +1180,9 @@ func TestMakeRequest_RejectsDisallowedAPIBase(t *testing.T) {
 	_, err = rb.MakeMultiPartRequest(context.Background(), creds, "/v1/files", &RequestParameters{}, true)
 	require.ErrorContains(t, err, "invalid API base URL")
 
-	baseURL, err := url.Parse(apiBase)
-	require.NoError(t, err)
-	client := &stripe.Client{BaseURL: baseURL, Credentials: creds}
-	rb = Base{Method: http.MethodGet}
-	_, err = rb.MakeRequestWithClient(context.Background(), client, "/v1/charges", &RequestParameters{}, nil, true, nil)
+	// MakeRequestWithClient can't be pointed at the host either, because a
+	// stripe.Client for it can't be built.
+	_, err = stripe.NewClient(apiBase, stripe.WithCredentials(creds))
 	require.ErrorContains(t, err, "invalid API base URL")
 
 	require.Zero(t, requestCount)

@@ -3,7 +3,6 @@ package rpcservice
 import (
 	"context"
 	"net/http"
-	"net/url"
 
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
@@ -48,7 +47,10 @@ func (srv *RPCService) Listen(req *rpc.ListenRequest, stream rpc.StripeCLI_Liste
 	if err != nil {
 		return status.Error(codes.Unauthenticated, err.Error())
 	}
-	apiBase, _ := url.Parse(stripe.DefaultAPIBaseURL)
+	client, err := stripe.NewClient(stripe.DefaultAPIBaseURL, stripe.WithCredentials(creds))
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
 
 	accountID, _ := srv.cfg.UserCfg.Profile.GetAccountID()
 
@@ -60,10 +62,7 @@ func (srv *RPCService) Listen(req *rpc.ListenRequest, stream rpc.StripeCLI_Liste
 	defer cancel()
 
 	p, err := createProxy(ctx, &proxy.Config{
-		Client: &stripe.Client{
-			BaseURL:     apiBase,
-			Credentials: creds,
-		},
+		Client:                client,
 		DeviceName:            deviceName,
 		ForwardURL:            req.ForwardTo,
 		ForwardThinURL:        req.ForwardThinTo,

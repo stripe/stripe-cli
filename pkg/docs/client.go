@@ -265,10 +265,14 @@ func (e *httpStatusError) HTTPStatusCode() int {
 
 func (c *Client) do(req *http.Request) (response, error) {
 	req.Header.Set("User-Agent", c.userAgent)
-	c.creds.SetRequestHeaders(req)
+
+	// Credentials go only to Stripe API hosts, never to docs.stripe.com or
+	// an overridden base URL.
+	httpClient := *c.http
+	httpClient.Transport = stripe.NewCredentialTransport(stripe.APIDestination, c.creds, c.http.Transport)
 
 	start := time.Now()
-	resp, err := c.http.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		if req.Context().Err() != nil {
 			c.logger.WithFields(log.Fields{"url": req.URL, "cause": req.Context().Err()}).Debug("request canceled")

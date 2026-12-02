@@ -1,6 +1,7 @@
 package login
 
 import (
+	"net"
 	"net/http"
 	"net/url"
 
@@ -31,9 +32,50 @@ func ValidateAccessBaseURL(accessBaseURL string) error {
 // Authorization header or POST body (which may carry the OAuth access or
 // refresh token) to be forwarded to a different, redirect-controlled origin.
 var accessSrvHTTPClient = &http.Client{
+	Transport: accessSrvOnlyTransport{base: http.DefaultTransport},
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		return http.ErrUseLastResponse
 	},
+}
+
+// validateAccessSrvOrigin is ValidateAccessBaseURL, as a variable so tests
+// can also allow their local test servers.
+var validateAccessSrvOrigin = ValidateAccessBaseURL
+
+// AllowLoopbackAccessSrvForTesting lets access-srv requests reach loopback IP
+// addresses, such as an httptest server, in addition to the origins
+// ValidateAccessBaseURL accepts. It returns a function that restores the
+// default.
+func AllowLoopbackAccessSrvForTesting() (restore func()) {
+	orig := validateAccessSrvOrigin
+	validateAccessSrvOrigin = func(origin string) error {
+		if u, err := url.Parse(origin); err == nil {
+			if ip := net.ParseIP(u.Hostname()); ip != nil && ip.IsLoopback() {
+				return nil
+			}
+		}
+		return orig(origin)
+	}
+	return func() { validateAccessSrvOrigin = orig }
+}
+
+// accessSrvOnlyTransport refuses any request that isn't to an origin
+// ValidateAccessBaseURL accepts. Commands validate --access-base themselves,
+// but this makes the check hold for every request that carries an OAuth
+// token, including ones from callers that forget to.
+type accessSrvOnlyTransport struct {
+	base http.RoundTripper
+}
+
+func (t accessSrvOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	u := req.URL
+	if u == nil || u.User != nil || validateAccessSrvOrigin(u.Scheme+"://"+u.Host) != nil {
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		return nil, errInvalidAccessBaseURL
+	}
+	return t.base.RoundTrip(req)
 }
 
 // trustedBrowserHosts returns the hosts that may legitimately appear in a

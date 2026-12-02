@@ -68,10 +68,9 @@ func (kpc *KeysPermissionsCmd) runKeysPermissionsCmd(cmd *cobra.Command, args []
 		return err
 	}
 
-	baseURL, _ := url.Parse(kpc.apiBaseURL)
-	client := &stripe.Client{
-		BaseURL:     baseURL,
-		Credentials: stripe.NewAPIKeyCredentials(apiKey),
+	client, err := stripe.NewClient(kpc.apiBaseURL, stripe.WithCredentials(stripe.NewAPIKeyCredentials(apiKey)))
+	if err != nil {
+		return err
 	}
 
 	// Build form-encoded body

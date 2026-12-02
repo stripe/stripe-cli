@@ -295,15 +295,9 @@ func (rb *Base) MakeMultiPartRequestWithAdditionalParams(ctx context.Context, cr
 		return nil
 	}
 
-	parsedBaseURL, err := url.Parse(rb.APIBaseURL)
+	client, err := stripe.NewClient(rb.APIBaseURL, stripe.WithCredentials(creds), stripe.WithVerbose(rb.showHeaders))
 	if err != nil {
 		return []byte{}, err
-	}
-
-	client := &stripe.Client{
-		BaseURL:     parsedBaseURL,
-		Credentials: creds,
-		Verbose:     rb.showHeaders,
 	}
 
 	return rb.performRequest(ctx, client, path, params, reqBody.String(), errOnStatus, configure)
@@ -311,15 +305,9 @@ func (rb *Base) MakeMultiPartRequestWithAdditionalParams(ctx context.Context, cr
 
 // MakeRequest will make a request to the Stripe API with the specific variables given to it
 func (rb *Base) MakeRequest(ctx context.Context, creds stripe.Credentials, path string, params *RequestParameters, additionalParams map[string]interface{}, errOnStatus bool, additionalConfigure func(req *http.Request) error) ([]byte, error) {
-	parsedBaseURL, err := url.Parse(rb.APIBaseURL)
+	client, err := stripe.NewClient(rb.APIBaseURL, stripe.WithCredentials(creds), stripe.WithVerbose(rb.showHeaders))
 	if err != nil {
 		return []byte{}, err
-	}
-
-	client := &stripe.Client{
-		BaseURL:     parsedBaseURL,
-		Credentials: creds,
-		Verbose:     rb.showHeaders,
 	}
 
 	return rb.MakeRequestWithClient(ctx, client, path, params, additionalParams, errOnStatus, additionalConfigure)
@@ -355,30 +343,20 @@ func (rb *Base) MakeRequestWithClient(ctx context.Context, client stripe.Request
 // Returns zero Credentials (non-OAK, no token) for any other RequestPerformer.
 func credentialsFromPerformer(client stripe.RequestPerformer) stripe.Credentials {
 	if c, ok := client.(*stripe.Client); ok {
-		return c.Credentials
+		return c.Credentials()
 	}
 	return stripe.Credentials{}
 }
 
 func (rb *Base) performRequest(ctx context.Context, client stripe.RequestPerformer, path string, params *RequestParameters, data string, errOnStatus bool, additionalConfigure func(req *http.Request) error) ([]byte, error) {
-	// Every Base request funnels through here, so check the destination once
-	// rather than relying on each caller to validate --api-base before
-	// credentials are attached.
-	if stripeClient, ok := client.(*stripe.Client); ok && stripeClient.BaseURL != nil {
-		if err := stripe.ValidateAPIBaseURL(stripeClient.BaseURL.String()); err != nil {
-			return []byte{}, err
-		}
-	}
-
 	customHeaders, err := parseCustomHeaders(params.headers)
 	if err != nil {
 		return []byte{}, err
 	}
 	if stripeClient, ok := client.(*stripe.Client); ok && len(customHeaders) > 0 {
-		if stripeClient.VerbosePrintableHeaders == nil {
-			stripeClient.VerbosePrintableHeaders = stripe.DefaultPrintableHeaders()
+		for name := range customHeaders {
+			stripeClient.AddVerbosePrintableHeaders(name)
 		}
-		stripeClient.VerbosePrintableHeaders = appendUniqueHeaderNames(stripeClient.VerbosePrintableHeaders, customHeaders)
 	}
 
 	creds := credentialsFromPerformer(client)
@@ -431,7 +409,7 @@ func (rb *Base) performRequest(ctx context.Context, client stripe.RequestPerform
 					return []byte{}, credErr
 				}
 				if sc, ok := client.(*stripe.Client); ok {
-					sc.Credentials = newCreds
+					sc.SetCredentials(newCreds)
 				}
 				return rb.performRequest(ctx, client, path, params, data, errOnStatus, additionalConfigure)
 			}
@@ -1064,22 +1042,6 @@ func setCustomHeaders(destination, custom http.Header) {
 			destination.Set(name, value)
 		}
 	}
-}
-
-func appendUniqueHeaderNames(names []string, headers http.Header) []string {
-	seen := make(map[string]struct{}, len(names)+len(headers))
-	for _, name := range names {
-		seen[strings.ToLower(name)] = struct{}{}
-	}
-	for name := range headers {
-		key := strings.ToLower(name)
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		names = append(names, name)
-		seen[key] = struct{}{}
-	}
-	return names
 }
 
 func (rb *Base) setVersionHeader(request *http.Request, params *RequestParameters, path string) {

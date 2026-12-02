@@ -111,7 +111,7 @@ func TestPerformRequest_TelemetryHTTPOutcome(t *testing.T) {
 	defer server.Close()
 	baseURL, err := url.Parse(server.URL)
 	require.NoError(t, err)
-	client := Client{BaseURL: baseURL, httpClient: server.Client()}
+	client := Client{baseURL: baseURL, httpClient: server.Client()}
 	telemetry := &apiStatusTelemetryClient{statuses: make(chan *CLIAnalyticsEventMetadata, len(statuses)+1)}
 	metadata := &CLIAnalyticsEventMetadata{CommandPath: "stripe get", InvocationID: "test-invocation"}
 	original := *metadata
@@ -154,7 +154,7 @@ func TestPerformRequest_TelemetryHTTPOutcome(t *testing.T) {
 func TestPerformRequest_NoResponseHasNoOutcomeTelemetry(t *testing.T) {
 	baseURL, err := url.Parse("http://127.0.0.1")
 	require.NoError(t, err)
-	client := Client{BaseURL: baseURL}
+	client := Client{baseURL: baseURL}
 	telemetry := &apiStatusTelemetryClient{statuses: make(chan *CLIAnalyticsEventMetadata, 1)}
 	ctx := WithEventMetadata(WithTelemetryClient(context.Background(), telemetry), &CLIAnalyticsEventMetadata{})
 	ctx, cancel := context.WithCancel(ctx)
@@ -183,7 +183,7 @@ func TestPerformRequest_ParamsEncoding_Delete(t *testing.T) {
 
 	baseURL, _ := url.Parse(ts.URL)
 	client := Client{
-		BaseURL: baseURL,
+		baseURL: baseURL,
 	}
 
 	params := url.Values{}
@@ -209,7 +209,7 @@ func TestPerformRequest_ParamsEncoding_Get(t *testing.T) {
 
 	baseURL, _ := url.Parse(ts.URL)
 	client := Client{
-		BaseURL: baseURL,
+		baseURL: baseURL,
 	}
 
 	params := url.Values{}
@@ -235,7 +235,7 @@ func TestPerformRequest_ParamsEncoding_Post(t *testing.T) {
 
 	baseURL, _ := url.Parse(ts.URL)
 	client := Client{
-		BaseURL: baseURL,
+		baseURL: baseURL,
 	}
 
 	params := url.Values{}
@@ -256,8 +256,8 @@ func TestPerformRequest_ApiKey_Provided(t *testing.T) {
 
 	baseURL, _ := url.Parse(ts.URL)
 	client := Client{
-		BaseURL:     baseURL,
-		Credentials: Credentials{Token: "sk_test_1234"},
+		baseURL:     baseURL,
+		credentials: Credentials{Token: "sk_test_1234"},
 	}
 
 	resp, err := client.PerformRequest(context.Background(), http.MethodGet, "/get", "", nil)
@@ -274,7 +274,7 @@ func TestPerformRequest_ApiKey_Omitted(t *testing.T) {
 
 	baseURL, _ := url.Parse(ts.URL)
 	client := Client{
-		BaseURL: baseURL,
+		baseURL: baseURL,
 	}
 
 	resp, err := client.PerformRequest(context.Background(), http.MethodGet, "/get", "", nil)
@@ -291,7 +291,7 @@ func TestPerformRequest_ConfigureFunc(t *testing.T) {
 
 	baseURL, _ := url.Parse(ts.URL)
 	client := Client{
-		BaseURL: baseURL,
+		baseURL: baseURL,
 	}
 
 	resp, err := client.PerformRequest(context.Background(), http.MethodGet, "/get", "", func(r *http.Request) error {
@@ -312,7 +312,7 @@ func TestPerformRequest_ConfigureFuncReturnsError(t *testing.T) {
 
 	baseURL, _ := url.Parse(ts.URL)
 	client := Client{
-		BaseURL: baseURL,
+		baseURL: baseURL,
 	}
 
 	resp, err := client.PerformRequest(context.Background(), http.MethodGet, "/get", "", func(r *http.Request) error {
@@ -323,4 +323,47 @@ func TestPerformRequest_ConfigureFuncReturnsError(t *testing.T) {
 	if resp != nil {
 		resp.Body.Close()
 	}
+}
+
+func TestNewClientRejectsDisallowedBaseURL(t *testing.T) {
+	_, err := NewClient("https://example.com", WithCredentials(NewAPIKeyCredentials("sk_test_1234")))
+	require.ErrorIs(t, err, errInvalidAPIBaseURL)
+
+	_, err = NewClient("http://localhost:12111")
+	require.ErrorIs(t, err, errInvalidAPIBaseURL)
+
+	client, err := NewClient(DefaultAPIBaseURL)
+	require.NoError(t, err)
+	require.Equal(t, DefaultAPIBaseURL, client.baseURL.String())
+}
+
+func TestNewDashboardClientRejectsDisallowedBaseURL(t *testing.T) {
+	_, err := NewDashboardClient("https://example.com")
+	require.ErrorIs(t, err, errInvalidDashboardBaseURL)
+
+	// The API host isn't a dashboard host.
+	_, err = NewDashboardClient(DefaultAPIBaseURL)
+	require.ErrorIs(t, err, errInvalidDashboardBaseURL)
+
+	_, err = NewDashboardClient(DefaultDashboardBaseURL)
+	require.NoError(t, err)
+}
+
+func TestPerformRequestRequiresConstructedClient(t *testing.T) {
+	var client Client
+	resp, err := client.PerformRequest(context.Background(), http.MethodGet, "/v1/charges", "", nil)
+	if resp != nil {
+		resp.Body.Close()
+	}
+	require.ErrorContains(t, err, "must be created with NewClient")
+}
+
+func TestAddVerbosePrintableHeaders(t *testing.T) {
+	client := Client{verbosePrintableHeaders: []string{"Stripe-Version", "X-Existing"}}
+	client.AddVerbosePrintableHeaders("stripe-version", "X-New", "x-new")
+	require.Equal(t, []string{"Stripe-Version", "X-Existing", "X-New"}, client.verbosePrintableHeaders)
+
+	var defaults Client
+	defaults.AddVerbosePrintableHeaders("X-New")
+	require.Equal(t, append(DefaultPrintableHeaders(), "X-New"), defaults.verbosePrintableHeaders)
 }

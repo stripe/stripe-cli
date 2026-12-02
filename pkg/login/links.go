@@ -27,14 +27,9 @@ type Links struct {
 // proceeding with the legacy RAK flow; in that case GetLinks returns
 // (nil, true, nil).
 func GetLinks(ctx context.Context, baseURL string, deviceName string, machineUUID string) (*Links, bool, error) {
-	parsedBaseURL, err := url.Parse(baseURL)
+	client, err := stripe.NewDashboardClient(baseURL, stripe.WithoutRedirects())
 	if err != nil {
 		return nil, false, err
-	}
-
-	client := &stripe.Client{
-		BaseURL:           parsedBaseURL,
-		NoFollowRedirects: true,
 	}
 
 	data := url.Values{}

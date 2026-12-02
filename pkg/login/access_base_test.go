@@ -1,9 +1,13 @@
 package login
 
 import (
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestValidateAccessBaseURL_AllowsExactProdAndQAOrigins(t *testing.T) {
@@ -62,5 +66,67 @@ func TestValidateBrowserURL_RejectsMismatchedOrUntrustedURLs(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			assert.Error(t, validateBrowserURL(tc.url, tc.accessBaseURL))
 		})
+	}
+}
+
+// recordingRoundTripper counts the requests that reach it.
+type recordingRoundTripper struct {
+	count int
+}
+
+func (r *recordingRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.count++
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("")), Request: req}, nil
+}
+
+// trackedBody records whether it was closed.
+type trackedBody struct {
+	io.Reader
+	closed bool
+}
+
+func (b *trackedBody) Close() error {
+	b.closed = true
+	return nil
+}
+
+func TestAccessSrvOnlyTransport(t *testing.T) {
+	// TestMain allows loopback for the rest of this package; check the
+	// production allowlist here.
+	orig := validateAccessSrvOrigin
+	validateAccessSrvOrigin = ValidateAccessBaseURL
+	t.Cleanup(func() { validateAccessSrvOrigin = orig })
+
+	for _, rawURL := range []string{
+		DefaultAccessBaseURL + "/stripecli/oauth2/token",
+		QAAccessBaseURL + "/stripecli/oauth2/token",
+	} {
+		base := &recordingRoundTripper{}
+		req, err := http.NewRequest(http.MethodPost, rawURL, strings.NewReader("refresh_token=secret"))
+		require.NoError(t, err)
+		resp, err := accessSrvOnlyTransport{base: base}.RoundTrip(req)
+		require.NoError(t, err, rawURL)
+		resp.Body.Close()
+		require.Equal(t, 1, base.count, rawURL)
+	}
+
+	for _, rawURL := range []string{
+		"https://attacker.example/stripecli/oauth2/token",
+		"http://access.stripe.com/stripecli/oauth2/token",
+		"https://access.stripe.com:8443/stripecli/oauth2/token",
+		"https://user@access.stripe.com/stripecli/oauth2/token",
+		"http://127.0.0.1:12111/stripecli/oauth2/token",
+	} {
+		base := &recordingRoundTripper{}
+		body := &trackedBody{Reader: strings.NewReader("refresh_token=secret")}
+		req, err := http.NewRequest(http.MethodPost, rawURL, body)
+		require.NoError(t, err)
+		resp, err := accessSrvOnlyTransport{base: base}.RoundTrip(req)
+		if resp != nil {
+			resp.Body.Close()
+		}
+		require.ErrorIs(t, err, errInvalidAccessBaseURL, rawURL)
+		require.Zero(t, base.count, rawURL)
+		require.True(t, body.closed, rawURL)
 	}
 }

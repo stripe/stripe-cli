@@ -18,6 +18,7 @@ import (
 
 	"github.com/stripe/stripe-cli/pkg/config"
 	"github.com/stripe/stripe-cli/pkg/keyring"
+	"github.com/stripe/stripe-cli/pkg/login"
 	"github.com/stripe/stripe-cli/pkg/requests"
 	"github.com/stripe/stripe-cli/pkg/stripe"
 )
@@ -317,6 +318,7 @@ func TestKeyAvailabilityText(t *testing.T) {
 // than dumping every sandbox under "Other sandboxes" (which would otherwise
 // look like we checked and found no parent, rather than couldn't check at all).
 func TestRunWhoamiOAuth_FallsBackToFlatListWhenContextStatusLookupFails(t *testing.T) {
+	t.Cleanup(login.AllowLoopbackAccessSrvForTesting())
 	config.KeyRing = keyring.NewMemoryStore(nil)
 	t.Cleanup(func() { config.KeyRing = nil })
 
@@ -409,6 +411,7 @@ func TestWhoamiNetworkBusinessProfile(t *testing.T) {
 }
 
 func TestWhoamiOAuthNetworkBusinessProfile(t *testing.T) {
+	t.Cleanup(login.AllowLoopbackAccessSrvForTesting())
 	for _, livemode := range []bool{false, true} {
 		for _, format := range []string{"", "json"} {
 			for _, status := range []int{http.StatusOK, http.StatusNotFound, http.StatusInternalServerError} {
@@ -477,6 +480,7 @@ func assertWhoamiBusinessProfile(t *testing.T, out string, err error, format str
 }
 
 func TestWhoamiOAuthNetworkBusinessProfileNoActiveContext(t *testing.T) {
+	t.Cleanup(login.AllowLoopbackAccessSrvForTesting())
 	config.KeyRing = keyring.NewMemoryStore(nil)
 	t.Cleanup(func() { config.KeyRing = nil })
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -505,6 +509,7 @@ func TestWhoamiOAuthNetworkBusinessProfileNoActiveContext(t *testing.T) {
 // OAuth text-output path end to end for a stored active context whose
 // account/mode has since dropped out of the UAT's authorized accounts.
 func TestRunWhoamiOAuth_WarnsWhenActiveContextNoLongerAuthorized(t *testing.T) {
+	t.Cleanup(login.AllowLoopbackAccessSrvForTesting())
 	config.KeyRing = keyring.NewMemoryStore(map[string][]byte{
 		config.UATKeychainItemKey: []byte("oak_live_secret_token"),
 	})

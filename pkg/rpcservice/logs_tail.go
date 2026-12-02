@@ -2,7 +2,6 @@ package rpcservice
 
 import (
 	"context"
-	"net/url"
 
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
@@ -35,7 +34,10 @@ func (srv *RPCService) LogsTail(req *rpc.LogsTailRequest, stream rpc.StripeCLI_L
 	if err != nil {
 		return status.Error(codes.Unauthenticated, err.Error())
 	}
-	apiBase, _ := url.Parse(stripe.DefaultAPIBaseURL)
+	client, err := stripe.NewClient(stripe.DefaultAPIBaseURL, stripe.WithCredentials(creds))
+	if err != nil {
+		return status.Error(codes.Internal, err.Error())
+	}
 
 	filters := getFiltersFromReq(req)
 
@@ -46,10 +48,7 @@ func (srv *RPCService) LogsTail(req *rpc.LogsTailRequest, stream rpc.StripeCLI_L
 	logger := log.StandardLogger()
 
 	tailer := createTailer(&logtailing.Config{
-		Client: &stripe.Client{
-			BaseURL:     apiBase,
-			Credentials: creds,
-		},
+		Client:     client,
 		DeviceName: deviceName,
 		Filters:    filters,
 		Log:        logger,

@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/mail"
-	"net/url"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -982,14 +981,9 @@ func fetchSandboxClaimStatus(ctx context.Context, apiBaseURL, apiKey string) (bo
 		return false, err
 	}
 
-	baseURL, err := url.Parse(apiBaseURL)
+	client, err := stripe.NewClient(apiBaseURL, stripe.WithCredentials(stripe.NewAPIKeyCredentials(apiKey)))
 	if err != nil {
 		return false, err
-	}
-
-	client := &stripe.Client{
-		BaseURL:     baseURL,
-		Credentials: stripe.NewAPIKeyCredentials(apiKey),
 	}
 
 	resp, err := client.PerformRequest(ctx, http.MethodGet, "/v2/core/claimable_sandboxes/status", "", func(req *http.Request) error {

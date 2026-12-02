@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/stripe/stripe-cli/pkg/errorcategory"
 	"github.com/stripe/stripe-cli/pkg/requests"
+	"github.com/stripe/stripe-cli/pkg/stripe"
 	"github.com/stripe/stripe-cli/pkg/useragent"
 )
 
@@ -836,4 +839,51 @@ func (m *evictingMockCache) Get(key string) ([]byte, time.Time, bool, error) {
 
 func (m *evictingMockCache) Set(key string, data []byte) error {
 	return nil
+}
+
+// headerRecorder answers every request with an empty JSON object and records
+// the headers it was sent with, keyed by host.
+type headerRecorder struct {
+	mu      sync.Mutex
+	headers map[string]http.Header
+}
+
+func (r *headerRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.headers == nil {
+		r.headers = map[string]http.Header{}
+	}
+	r.headers[req.URL.Host] = req.Header.Clone()
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{}`)),
+		Request:    req,
+	}, nil
+}
+
+func TestClientSendsCredentialsOnlyToAPIHost(t *testing.T) {
+	recorder := &headerRecorder{}
+	client := NewClient("test").WithOptions(
+		WithHTTPClient(&http.Client{Transport: recorder}),
+		WithCredentials(stripe.NewOAKCredentials("oak_test_123", "acct_123", true)),
+	)
+
+	_, err := client.FetchPrefs(context.Background())
+	require.NoError(t, err)
+	_, err = client.Search(context.Background(), "webhooks")
+	require.NoError(t, err)
+
+	require.Empty(t, recorder.headers["docs.stripe.com"].Get("Authorization"))
+	require.Empty(t, recorder.headers["docs.stripe.com"].Get("Stripe-Context"))
+	require.Equal(t, "Bearer oak_test_123", recorder.headers["api.stripe.com"].Get("Authorization"))
+	require.Equal(t, "acct_123", recorder.headers["api.stripe.com"].Get("Stripe-Context"))
+
+	// An API base outside the allowlist gets no credentials either.
+	recorder.headers = nil
+	client.WithOptions(WithAPIBaseURL("http://attacker.example"))
+	_, err = client.Search(context.Background(), "webhooks")
+	require.NoError(t, err)
+	require.Empty(t, recorder.headers["attacker.example"].Get("Authorization"))
 }

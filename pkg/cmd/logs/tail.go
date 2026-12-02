@@ -4,7 +4,6 @@ package logs
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"os/signal"
 	"reflect"
@@ -181,7 +180,7 @@ func (tailCmd *TailCmd) runTailCmd(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	apiBase, err := url.Parse(tailCmd.apiBaseURL)
+	client, err := stripe.NewClient(tailCmd.apiBaseURL, stripe.WithCredentials(creds))
 	if err != nil {
 		return err
 	}
@@ -195,10 +194,7 @@ func (tailCmd *TailCmd) runTailCmd(cmd *cobra.Command, args []string) error {
 	logtailingOutCh := make(chan websocket.IElement)
 
 	tailer := logtailing.New(&logtailing.Config{
-		Client: &stripe.Client{
-			BaseURL:     apiBase,
-			Credentials: creds,
-		},
+		Client:     client,
 		DeviceName: deviceName,
 		Filters:    tailCmd.LogFilters,
 		Log:        logger,
