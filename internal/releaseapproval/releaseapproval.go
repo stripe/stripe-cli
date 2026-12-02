@@ -1,5 +1,6 @@
-// Package releaseapproval builds the Slack message the release workflow posts
-// when a release is waiting for approval.
+// Package releaseapproval describes a release that is waiting for approval:
+// the Slack message the release workflow posts, and the summary it shows on the
+// workflow run page.
 package releaseapproval
 
 import (
@@ -27,6 +28,8 @@ type Release struct {
 	ServerURL    string // e.g. https://github.com
 	Repository   string // e.g. stripe/stripe-cli
 	Tag          string
+	PreviousTag  string // the latest release before this one
+	Commit       string // full sha of the commit being released
 	Actor        string
 	RunURL       string
 	PullRequests []PullRequest
@@ -76,10 +79,43 @@ func Message(r Release) string {
 	return b.String()
 }
 
+// Summary returns the GitHub-flavored markdown shown on the workflow run page,
+// so approvers can see exactly what they are approving. Unlike Message, it
+// lists every pull request.
+func Summary(r Release) string {
+	var b strings.Builder
+
+	fmt.Fprintf(&b, "### Releasing %s\n\n", escape(r.Tag))
+	fmt.Fprintf(&b, "- Previous release: %s\n", escape(r.PreviousTag))
+	fmt.Fprintf(&b, "- Commit: [`%s`](%s/%s/commit/%s)\n", shortSHA(r.Commit), r.ServerURL, r.Repository, r.Commit)
+	fmt.Fprintf(&b, "- Requested by: @%s\n", escape(r.Actor))
+
+	if len(r.PullRequests) == 0 {
+		b.WriteString("\nNo pull requests found since the previous release.\n")
+		return b.String()
+	}
+
+	fmt.Fprintf(&b, "\n#### Pull requests (%d)\n\n", len(r.PullRequests))
+	for _, pr := range r.PullRequests {
+		fmt.Fprintf(&b, "- [#%s](%s/%s/pull/%s) %s\n",
+			pr.Number, r.ServerURL, r.Repository, pr.Number, escape(pr.Title))
+	}
+
+	return b.String()
+}
+
+func shortSHA(sha string) string {
+	if len(sha) > 7 {
+		return sha[:7]
+	}
+	return sha
+}
+
 var escaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\r\n", " ", "\r", " ", "\n", " ")
 
-// escape makes s safe to embed in Slack mrkdwn: Slack requires &, < and > to be
-// escaped, and a newline would break the message's layout.
+// escape makes s safe to embed in Slack mrkdwn, where &, < and > must be
+// escaped, and in the markdown summary, where < would otherwise open raw HTML.
+// Newlines become spaces so they cannot break either layout.
 func escape(s string) string {
 	return escaper.Replace(s)
 }
