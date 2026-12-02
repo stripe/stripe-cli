@@ -30,43 +30,72 @@ jobs:
     needs: [canary-tests]
     if: github.repository == 'stripe/stripe-cli'
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: read # reads the tag history to list the release's pull requests
     steps:
-      - name: Notify Slack
+      # Checked first so a missing secret skips the rest of the job.
+      - name: Check for Slack webhook
+        id: webhook
         env:
-          ACTOR: ${{ github.actor }}
-          REPOSITORY: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TAG: ${{ github.ref_name }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_STRIPE_CLI_DEV_WEBHOOK_URL }}
         shell: bash
         run: |
           if [ -z "$SLACK_WEBHOOK_URL" ]; then
             echo "::warning::SLACK_STRIPE_CLI_DEV_WEBHOOK_URL is not set; skipping notification"
-            exit 0
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
-
+      - name: Code checkout
+        if: steps.webhook.outputs.configured == 'true'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Go
+        if: steps.webhook.outputs.configured == 'true'
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: 1.27.3
+          cache: false
+      # Squash merges put "(#123)" at the end of each subject on master, so the
+      # first-parent commits since the previous tag are the release's PRs. This
+      # only needs read access, unlike the generate-notes api.
+      - name: List pull requests
+        if: steps.webhook.outputs.configured == 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if previous_tag="$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null)"; then
+            git log --first-parent --format=%s "$previous_tag..$TAG" > commit-subjects.txt
+          else
+            echo "::warning::No previous tag found; listing no pull requests"
+            : > commit-subjects.txt
+          fi
+          cat commit-subjects.txt
+      # The message is built by internal/releaseapproval, which is unit tested.
+      - name: Notify Slack
+        if: steps.webhook.outputs.configured == 'true'
+        env:
+          ACTOR: ${{ github.actor }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SERVER_URL: ${{ github.server_url }}
+          TAG: ${{ github.ref_name }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_STRIPE_CLI_DEV_WEBHOOK_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
           payload="$(
-            jq --null-input \
-              --arg actor "$ACTOR" \
-              --arg repository "$REPOSITORY" \
-              --arg run_url "$RUN_URL" \
-              --arg tag "$TAG" \
-              '
-                def slack_text:
-                  gsub("&"; "&amp;")
-                  | gsub("<"; "&lt;")
-                  | gsub(">"; "&gt;")
-                  | gsub("[\\r\\n]+"; " ");
-
-                {
-                  text: (
-                    ":hourglass_flowing_sand: Release *" + ($repository | slack_text) + "@" + ($tag | slack_text) + "* " +
-                    "is waiting for approval.\n" +
-                    "<" + $run_url + "|Review deployment> · Triggered by `" + ($actor | slack_text) + "`"
-                  )
-                }
-              '
+            go run ./internal/releaseapproval/cmd \
+              --server-url "$SERVER_URL" \
+              --repository "$REPOSITORY" \
+              --tag "$TAG" \
+              --actor "$ACTOR" \
+              --run-url "$RUN_URL" \
+              < commit-subjects.txt
           )"
 
           curl --fail-with-body --silent --show-error \
