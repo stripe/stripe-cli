@@ -1199,3 +1199,19 @@ func TestMakeRequest_RejectsDisallowedAPIBase(t *testing.T) {
 
 	require.Zero(t, requestCount)
 }
+
+func TestMakeRequest_AllowsStripeFixtureAPIBase(t *testing.T) {
+	// Fixtures send meter events to meter-events.stripe.com, which isn't a
+	// valid --api-base but is an allowed Stripe API host.
+	for _, apiBase := range []string{"https://meter-events.stripe.com", "https://files.stripe.com"} {
+		baseURL, err := url.Parse(apiBase)
+		require.NoError(t, err)
+		client := &stripe.Client{BaseURL: baseURL, Credentials: stripe.NewAPIKeyCredentials("sk_test_1234")}
+		rb := Base{Method: http.MethodGet}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, err = rb.MakeRequestWithClient(ctx, client, "/v1/charges", &RequestParameters{}, nil, true, nil)
+		require.Error(t, err)
+		require.NotContains(t, err.Error(), "invalid API base URL", apiBase)
+	}
+}
