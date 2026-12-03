@@ -9,8 +9,9 @@ on:
 # `contents: write` is limited to the three GoReleaser jobs that publish the
 # release, and `id-token: write` to the single job that publishes to npm.
 #
-# Every job that publishes uses the `release` environment and starts as soon as
-# canary-tests passes, so a release needs one approval.
+# Every job that publishes uses the `release` environment and has the same
+# `needs`, so they all start waiting for approval at the same moment and a
+# release needs one approval.
 permissions: {}
 
 jobs:
@@ -86,76 +87,52 @@ jobs:
     secrets:
       STRIPE_TEST_API_KEY: ${{ secrets.STRIPE_TEST_API_KEY }}
 
-  # The build jobs below are gated on the `release` environment, so once canary
-  # tests pass they sit waiting for a reviewer. This job shares their `needs`
-  # but has no environment, so it runs at the moment they start waiting.
+  # Posts the release's Slack message, which later jobs keep up to date. It
+  # runs as soon as canary tests pass, and the publishing jobs below wait for it
+  # so they can read the message's ts. They all share the same `needs`, so they
+  # still start waiting for approval at the same moment, and a release still
+  # needs one approval.
+  #
+  # Slack is informational: every step that can fail continues on error, so a
+  # Slack outage or a missing secret never holds up the release.
   notify-approval-needed:
     needs: [prepare, canary-tests]
-    if: github.repository == 'stripe/stripe-cli' && needs.prepare.outputs.previous != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read # reads the tag history to list the release's pull requests
+    outputs:
+      ts: ${{ steps.slack.outputs.ts }}
     steps:
-      # Checked first so a missing secret skips the rest of the job.
-      - name: Check for Slack webhook
-        id: webhook
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_STRIPE_CLI_DEV_WEBHOOK_URL }}
-        shell: bash
-        run: |
-          if [ -z "$SLACK_WEBHOOK_URL" ]; then
-            echo "::warning::SLACK_STRIPE_CLI_DEV_WEBHOOK_URL is not set; skipping notification"
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Code checkout
-        if: steps.webhook.outputs.configured == 'true'
+        if: github.repository == 'stripe/stripe-cli' && needs.prepare.outputs.previous != ''
+        id: checkout
+        continue-on-error: true
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Go
-        if: steps.webhook.outputs.configured == 'true'
+        if: steps.checkout.outcome == 'success'
+        id: go
+        continue-on-error: true
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: 1.27.3
           cache: false
-      # The message is built by internal/releaseapproval, which is unit tested.
-      # Squash merges put "(#123)" at the end of each subject on master, so the
-      # first-parent commits since the previous release are the release's PRs.
       - name: Notify Slack
-        if: steps.webhook.outputs.configured == 'true'
-        env:
-          ACTOR: ${{ github.actor }}
-          PREVIOUS: ${{ needs.prepare.outputs.previous }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          SERVER_URL: ${{ github.server_url }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_STRIPE_CLI_DEV_WEBHOOK_URL }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          payload="$(
-            git log --first-parent --format=%s "$PREVIOUS..$GITHUB_SHA" \
-              | go run ./internal/releaseapproval/cmd \
-                  --server-url "$SERVER_URL" \
-                  --repository "$GITHUB_REPOSITORY" \
-                  --tag "$VERSION" \
-                  --previous-tag "$PREVIOUS" \
-                  --commit "$GITHUB_SHA" \
-                  --actor "$ACTOR" \
-                  --run-url "$RUN_URL"
-          )"
-
-          curl --fail-with-body --silent --show-error \
-            --request POST \
-            --header 'Content-Type: application/json' \
-            --data "$payload" \
-            "$SLACK_WEBHOOK_URL"
+        if: steps.go.outcome == 'success'
+        id: slack
+        continue-on-error: true
+        uses: ./.github/actions/release-slack-status
+        with:
+          status: waiting
+          version: ${{ needs.prepare.outputs.version }}
+          previous: ${{ needs.prepare.outputs.previous }}
+          token: ${{ secrets.SLACK_STRIPE_CLI_RELEASES_BOT_TOKEN }}
+          channel: ${{ vars.SLACK_STRIPE_CLI_RELEASES_CHANNEL_ID }}
 
   build-mac:
-    needs: [prepare, canary-tests]
+    needs: [prepare, canary-tests, notify-approval-needed]
     environment: release
     runs-on: macos-latest
     permissions:
@@ -209,7 +186,7 @@ jobs:
           MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
 
   build-linux:
-    needs: [prepare, canary-tests]
+    needs: [prepare, canary-tests, notify-approval-needed]
     environment: release
     runs-on: ubuntu-22.04
     permissions:
@@ -256,7 +233,7 @@ jobs:
           ARTIFACTORY_SECRET: ${{ secrets.ARTIFACTORY_SECRET }}
 
   build-windows:
-    needs: [prepare, canary-tests]
+    needs: [prepare, canary-tests, notify-approval-needed]
     environment: release
     runs-on: windows-latest
     permissions:
@@ -329,7 +306,7 @@ jobs:
     # are pending at the same moment. So this job has the same `needs` as the
     # build jobs, which puts it in the same approval, and its first step waits
     # for the builds instead of declaring them in `needs`.
-    needs: [prepare, canary-tests]
+    needs: [prepare, canary-tests, notify-approval-needed]
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -338,6 +315,47 @@ jobs:
       contents: read # downloads release assets
       id-token: write # required for OIDC to npm
     steps:
+      - name: Code checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0 # the Slack message lists the release's pull requests
+          persist-credentials: false
+
+      # This job only starts once the release is approved, so its first steps
+      # report the approval. Like every Slack step, they never block the release.
+      - name: Set up Go
+        if: needs.notify-approval-needed.outputs.ts != ''
+        id: go
+        continue-on-error: true
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: 1.27.3
+          # Never restore a cache into a job that publishes release artifacts.
+          cache: false
+      - name: Find the approver
+        if: steps.go.outcome == 'success'
+        id: approver
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          approver="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+            --jq '[.[] | select(.state == "approved") | .user.login] | unique | join(", ")')"
+          echo "approver=$approver" >> "$GITHUB_OUTPUT"
+      - name: Report the approval to Slack
+        if: steps.go.outcome == 'success'
+        continue-on-error: true
+        uses: ./.github/actions/release-slack-status
+        with:
+          status: approved
+          version: ${{ needs.prepare.outputs.version }}
+          previous: ${{ needs.prepare.outputs.previous }}
+          ts: ${{ needs.notify-approval-needed.outputs.ts }}
+          approver: ${{ steps.approver.outputs.approver }}
+          token: ${{ secrets.SLACK_STRIPE_CLI_RELEASES_BOT_TOKEN }}
+          channel: ${{ vars.SLACK_STRIPE_CLI_RELEASES_CHANNEL_ID }}
+
       - name: Wait for build jobs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -361,11 +379,6 @@ jobs:
             fi
             sleep 30
           done
-
-      - name: Code checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
 
       - name: Set up Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -403,3 +416,69 @@ jobs:
 
       - name: Publish wrapper package
         run: npm publish ./npm/wrapper
+
+  # Reports how the release ended on its Slack message, whatever happened.
+  report-status:
+    needs: [prepare, notify-approval-needed, build-mac, build-linux, build-windows, publish-npm]
+    if: always() && needs.notify-approval-needed.outputs.ts != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # reads who approved or rejected the release
+      contents: read # reads the tag history to list the release's pull requests
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: 1.27.3
+          cache: false
+      # A rejected deployment fails the jobs waiting on it, so check the
+      # approvals for a rejection before treating a failure as a failure.
+      - name: Work out the outcome
+        id: outcome
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESULTS: >-
+            ${{ needs.build-mac.result }}
+            ${{ needs.build-linux.result }}
+            ${{ needs.build-windows.result }}
+            ${{ needs.publish-npm.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! approvals="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals")"; then
+            echo "::warning::Could not read the run's approvals"
+            approvals='[]'
+          fi
+          by() {
+            jq -r --arg state "$1" '[.[] | select(.state == $state) | .user.login] | unique | join(", ")' <<<"$approvals"
+          }
+
+          echo "Job results: $RESULTS"
+          if [ "$(tr ' ' '\n' <<<"$RESULTS" | grep -cvx success || true)" -eq 0 ]; then
+            status=released approver="$(by approved)"
+          elif [ -n "$(by rejected)" ]; then
+            status=rejected approver="$(by rejected)"
+          elif grep -qw failure <<<"$RESULTS"; then
+            status=failed approver="$(by approved)"
+          else
+            status=canceled approver="$(by approved)"
+          fi
+          echo "Release $status"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "approver=$approver" >> "$GITHUB_OUTPUT"
+      - name: Report the outcome to Slack
+        continue-on-error: true # a Slack failure should not fail a release run
+        uses: ./.github/actions/release-slack-status
+        with:
+          status: ${{ steps.outcome.outputs.status }}
+          version: ${{ needs.prepare.outputs.version }}
+          previous: ${{ needs.prepare.outputs.previous }}
+          ts: ${{ needs.notify-approval-needed.outputs.ts }}
+          approver: ${{ steps.outcome.outputs.approver }}
+          token: ${{ secrets.SLACK_STRIPE_CLI_RELEASES_BOT_TOKEN }}
+          channel: ${{ vars.SLACK_STRIPE_CLI_RELEASES_CHANNEL_ID }}

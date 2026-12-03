@@ -72,12 +72,86 @@ func release(prs ...PullRequest) Release {
 		Commit:       "a02fbe7d0123456789abcdef0123456789abcdef",
 		Actor:        "vcheung-stripe",
 		RunURL:       "https://github.com/stripe/stripe-cli/actions/runs/1",
+		Status:       StatusWaiting,
 		PullRequests: prs,
 	}
 }
 
 const header = ":hourglass_flowing_sand: Release *stripe/stripe-cli@v1.55.17* is waiting for approval.\n" +
 	"<https://github.com/stripe/stripe-cli/actions/runs/1|Review deployment> · Triggered by `vcheung-stripe`"
+
+func TestStatusValid(t *testing.T) {
+	for _, s := range Statuses {
+		assert.True(t, s.Valid(), s)
+	}
+	assert.False(t, Status("").Valid())
+	assert.False(t, Status("Waiting").Valid())
+}
+
+func TestHeadline(t *testing.T) {
+	tests := []struct {
+		status   Status
+		approver string
+		want     string
+	}{
+		{StatusWaiting, "", ":hourglass_flowing_sand: Release *stripe/stripe-cli@v1.55.17* is waiting for approval."},
+		{StatusApproved, "octocat", ":rocket: Release *stripe/stripe-cli@v1.55.17* was approved by `octocat` and is publishing."},
+		{StatusApproved, "", ":rocket: Release *stripe/stripe-cli@v1.55.17* was approved and is publishing."},
+		{StatusReleased, "octocat", ":white_check_mark: Release *stripe/stripe-cli@v1.55.17* was published."},
+		{StatusFailed, "", ":x: Release *stripe/stripe-cli@v1.55.17* failed."},
+		{StatusRejected, "octocat", ":no_entry_sign: Release *stripe/stripe-cli@v1.55.17* was rejected by `octocat`."},
+		{StatusRejected, "", ":no_entry_sign: Release *stripe/stripe-cli@v1.55.17* was rejected."},
+		{StatusCanceled, "", ":heavy_minus_sign: Release *stripe/stripe-cli@v1.55.17* was canceled."},
+		{Status("bogus"), "", ":grey_question: Release *stripe/stripe-cli@v1.55.17* is in an unknown state."},
+	}
+
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%s by %q", tt.status, tt.approver), func(t *testing.T) {
+			r := release()
+			r.Status = tt.status
+			r.Approver = tt.approver
+
+			assert.Equal(t, tt.want, Headline(r))
+		})
+	}
+
+	t.Run("escapes the approver", func(t *testing.T) {
+		r := release()
+		r.Status = StatusApproved
+		r.Approver = "a<b>"
+
+		assert.Contains(t, Headline(r), "by `a&lt;b&gt;`")
+	})
+}
+
+func TestMessageLinks(t *testing.T) {
+	const run = "<https://github.com/stripe/stripe-cli/actions/runs/1|View run> · Triggered by `vcheung-stripe`"
+
+	tests := []struct {
+		status Status
+		want   string
+	}{
+		{StatusWaiting, "<https://github.com/stripe/stripe-cli/actions/runs/1|Review deployment> · Triggered by `vcheung-stripe`"},
+		{StatusApproved, run},
+		{StatusReleased, "<https://github.com/stripe/stripe-cli/releases/tag/v1.55.17|Release notes> · " + run},
+		{StatusFailed, run},
+		{StatusRejected, run},
+		{StatusCanceled, run},
+	}
+
+	for _, tt := range tests {
+		t.Run(string(tt.status), func(t *testing.T) {
+			r := release(PullRequest{Number: "1", Title: "Fix"})
+			r.Status = tt.status
+
+			got := strings.Split(Message(r), "\n")
+
+			assert.Equal(t, Headline(r), got[0])
+			assert.Equal(t, tt.want, got[1])
+			assert.Equal(t, "*Pull requests (1):*", got[3])
+		})
+	}
+}
 
 func TestMessage(t *testing.T) {
 	t.Run("lists the pull requests", func(t *testing.T) {
