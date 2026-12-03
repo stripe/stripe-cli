@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	genqlient "github.com/Khan/genqlient/graphql"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -151,13 +152,11 @@ func stubOverviewGateway(t *testing.T, server *httptest.Server) {
 // account; sandbox tests override that with stubOverviewCredentials.
 func stubOverviewDefaultAPIVersion(t *testing.T, version string) {
 	t.Helper()
-	orig := startOverviewDefaultAPIVersion
-	startOverviewDefaultAPIVersion = func(context.Context, *config.Profile, string, stripe.Credentials) <-chan string {
-		ch := make(chan string, 1)
-		ch <- version
-		return ch
+	orig := lookupOverviewDefaultAPIVersion
+	lookupOverviewDefaultAPIVersion = func(context.Context, string, *config.Profile, stripe.Credentials, bool) string {
+		return version
 	}
-	t.Cleanup(func() { startOverviewDefaultAPIVersion = orig })
+	t.Cleanup(func() { lookupOverviewDefaultAPIVersion = orig })
 	stubOverviewCredentials(t, stripe.NewOAKCredentials("oak_123", "acct_live", true))
 }
 
@@ -168,6 +167,70 @@ func stubOverviewCredentials(t *testing.T, creds stripe.Credentials) {
 		return creds, nil
 	}
 	t.Cleanup(func() { resolveOverviewCredentials = orig })
+}
+
+func TestOverviewCmd_UnknownCommandWhenAlertsAPINotFound(t *testing.T) {
+	for name, creds := range map[string]stripe.Credentials{
+		"live":    stripe.NewOAKCredentials("oak_123", "acct_live", true),
+		"sandbox": sandboxCreds,
+	} {
+		for _, format := range []string{"text", "json"} {
+			t.Run(name+"/"+format, func(t *testing.T) {
+				stubOverviewGateway(t, newIntegHlthGateway(t, http.StatusOK, integHlthNotFoundBody, nil))
+				stubOverviewDefaultAPIVersion(t, "2024-06-20")
+				stubOverviewCredentials(t, creds)
+				stubOverviewSandboxParent(t, "acct_live", true)
+				failOverviewDefaultAPIVersionLookup(t)
+
+				args := []string{"overview"}
+				if format == "json" {
+					args = append(args, "--format", "json")
+				}
+				root := &cobra.Command{Use: "stripe", SilenceUsage: true, SilenceErrors: true}
+				root.AddCommand(newOverviewCmd().cmd)
+				var out bytes.Buffer
+				root.SetOut(&out)
+				root.SetArgs(args)
+				err := root.Execute()
+
+				require.EqualError(t, err, `unknown command "overview" for "stripe"`)
+				category, ok := errorcategory.Get(err)
+				require.True(t, ok)
+				assert.Equal(t, errorcategory.UserInput, category)
+				assert.Empty(t, out.String(), "nothing else is printed")
+			})
+		}
+	}
+}
+
+// failOverviewDefaultAPIVersionLookup fails the test if the default API
+// version is looked up.
+func failOverviewDefaultAPIVersionLookup(t *testing.T) {
+	t.Helper()
+	orig := lookupOverviewDefaultAPIVersion
+	lookupOverviewDefaultAPIVersion = func(context.Context, string, *config.Profile, stripe.Credentials, bool) string {
+		t.Error("the default API version should not be looked up")
+		return ""
+	}
+	t.Cleanup(func() { lookupOverviewDefaultAPIVersion = orig })
+}
+
+func TestOverviewCmd_JSONAlertsErrorSkipsDefaultAPIVersion(t *testing.T) {
+	stubOverviewGateway(t, newIntegHlthGateway(t, http.StatusOK, `{"errors":[{"message":"internal error"}]}`, nil))
+	stubOverviewDefaultAPIVersion(t, "")
+	failOverviewDefaultAPIVersionLookup(t)
+
+	out, err := runOverview(t, "--format", "json")
+
+	require.EqualError(t, err, overviewUnavailableMessage)
+	assert.Empty(t, out)
+}
+
+func TestOverviewCmd_RejectsInvalidAPIBase(t *testing.T) {
+	stubOverviewDefaultAPIVersion(t, "")
+
+	_, err := runOverview(t, "--api-base", "https://example.com")
+	require.Error(t, err)
 }
 
 func TestOverviewCmd_ReturnsEveryAlert(t *testing.T) {

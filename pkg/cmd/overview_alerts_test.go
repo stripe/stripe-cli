@@ -40,6 +40,10 @@ const integHlthAlertsBody = `{
   }
 }`
 
+// integHlthNotFoundBody is the gateway's ListIntegHlthAlerts response when
+// the API isn't available for the account.
+const integHlthNotFoundBody = `{"data": null, "errors": [{"message": "Exception while fetching data (/v2ListIntegHlthAlerts) : The API method cannot be found.", "path": ["v2ListIntegHlthAlerts"], "extensions": {"classification": "DataFetchingException", "error": {"code": "not_found", "message": "The API method cannot be found."}}}]}`
+
 const doctorRuleBody = `{"data": {"v2RetrieveDoctorRule": {"doctor_rule": {"topic": "dpm", "docs": ["https://docs.stripe.com/payments/payment-methods/dynamic-payment-methods"]}}}}`
 
 type integHlthGraphQLRequest struct {
@@ -226,6 +230,21 @@ func TestFetchIntegHlthAlerts_NonOKStatusShowsFriendlyMessage(t *testing.T) {
 		assert.Equal(t, errorcategory.API, category)
 		assert.Equal(t, overviewUnavailableMessage, err.Error(), "status %d", status)
 	}
+}
+
+func TestFetchIntegHlthAlerts_NotFoundMeansNotAvailable(t *testing.T) {
+	server := newIntegHlthGateway(t, http.StatusOK, integHlthNotFoundBody, nil)
+
+	_, err := fetchIntegHlthAlerts(context.Background(), gatewayClient(server))
+	require.ErrorIs(t, err, errOverviewNotAvailable)
+}
+
+func TestFetchIntegHlthAlerts_OtherAPIErrorCodesShowFriendlyMessage(t *testing.T) {
+	body := `{"data": null, "errors": [{"message": "Invalid request.", "extensions": {"error": {"code": "invalid_request"}}}]}`
+	server := newIntegHlthGateway(t, http.StatusOK, body, nil)
+
+	_, err := fetchIntegHlthAlerts(context.Background(), gatewayClient(server))
+	require.EqualError(t, err, overviewUnavailableMessage)
 }
 
 func TestFetchIntegHlthAlerts_HidesGraphQLErrorMessage(t *testing.T) {

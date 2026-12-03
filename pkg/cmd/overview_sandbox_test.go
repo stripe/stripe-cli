@@ -145,14 +145,14 @@ func TestOverviewCmd_ForceLiveReadsTheLiveAccount(t *testing.T) {
 	stubOverviewSandboxParent(t, "acct_live", true)
 
 	var versionCreds stripe.Credentials
-	origVersion := startOverviewDefaultAPIVersion
-	startOverviewDefaultAPIVersion = func(_ context.Context, _ *config.Profile, _ string, creds stripe.Credentials) <-chan string {
+	var versionLivemode bool
+	origVersion := lookupOverviewDefaultAPIVersion
+	lookupOverviewDefaultAPIVersion = func(_ context.Context, _ string, _ *config.Profile, creds stripe.Credentials, livemode bool) string {
 		versionCreds = creds
-		ch := make(chan string, 1)
-		ch <- "2024-06-20"
-		return ch
+		versionLivemode = livemode
+		return "2024-06-20"
 	}
-	t.Cleanup(func() { startOverviewDefaultAPIVersion = origVersion })
+	t.Cleanup(func() { lookupOverviewDefaultAPIVersion = origVersion })
 
 	out, err := runOverview(t, "--force-live")
 	require.NoError(t, err)
@@ -165,6 +165,7 @@ func TestOverviewCmd_ForceLiveReadsTheLiveAccount(t *testing.T) {
 	assert.Equal(t, want, *opts.Credentials, "alerts are read with the live account's credentials")
 	assert.True(t, opts.Livemode)
 	assert.Equal(t, want, versionCreds, "the default API version is the live account's")
+	assert.True(t, versionLivemode)
 }
 
 func TestOverviewCmd_ForceLiveWithoutAuthorizedLiveAccount(t *testing.T) {

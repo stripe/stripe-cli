@@ -9,8 +9,6 @@ import (
 	"fmt"
 	"io"
 
-	log "github.com/sirupsen/logrus"
-
 	"github.com/stripe/stripe-cli/pkg/ansi"
 	"github.com/stripe/stripe-cli/pkg/config"
 	"github.com/stripe/stripe-cli/pkg/requests"
@@ -35,7 +33,6 @@ func sandboxParentAccount(ctx context.Context, apiBaseURL string, profile *confi
 		{AccountID: creds.OAKContext, Livemode: false},
 	})
 	if err != nil {
-		log.Debugf("Could not look up the live account for sandbox %s: %v", creds.OAKContext, err)
 		return "", false
 	}
 	for _, s := range statuses {

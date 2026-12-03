@@ -8,30 +8,19 @@ import (
 	"fmt"
 	"io"
 
-	log "github.com/sirupsen/logrus"
-
 	"github.com/stripe/stripe-cli/pkg/ansi"
 	"github.com/stripe/stripe-cli/pkg/config"
 	"github.com/stripe/stripe-cli/pkg/requests"
 	"github.com/stripe/stripe-cli/pkg/stripe"
 )
 
-var startOverviewDefaultAPIVersion = startDefaultAPIVersionLookup
+var lookupOverviewDefaultAPIVersion = defaultAPIVersion
 
 var getAccountFacts = requests.GetAccountFacts
-
-func startDefaultAPIVersionLookup(ctx context.Context, profile *config.Profile, apiBaseURL string, creds stripe.Credentials) <-chan string {
-	ch := make(chan string, 1)
-	go func() {
-		ch <- defaultAPIVersion(ctx, apiBaseURL, profile, creds, creds.Livemode())
-	}()
-	return ch
-}
 
 func defaultAPIVersion(ctx context.Context, apiBaseURL string, profile *config.Profile, creds stripe.Credentials, livemode bool) string {
 	facts, err := getAccountFacts(ctx, apiBaseURL, profile, creds, livemode)
 	if err != nil {
-		log.Debugf("Skipping default API version: %v", err)
 		return ""
 	}
 	return facts.DefaultAPIVersion

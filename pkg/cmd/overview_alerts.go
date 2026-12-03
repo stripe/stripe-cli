@@ -9,7 +9,6 @@ import (
 	"slices"
 
 	genqlient "github.com/Khan/genqlient/graphql"
-	log "github.com/sirupsen/logrus"
 
 	"github.com/stripe/stripe-cli/pkg/graphql"
 )
@@ -117,7 +116,6 @@ func addIntegHlthAlertDoctorDocs(ctx context.Context, client genqlient.Client, a
 func fetchDoctorRuleDoc(ctx context.Context, client genqlient.Client, topic string) *string {
 	resp, err := graphql.RetrieveDoctorRule(ctx, client, topic)
 	if err != nil {
-		log.Debugf("Skipping doctor doc for topic %q: %v", topic, err)
 		return nil
 	}
 	ruleDocs := resp.V2RetrieveDoctorRule.Doctor_rule.Docs

@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	genqlient "github.com/Khan/genqlient/graphql"
-	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
+	"github.com/vektah/gqlparser/v2/gqlerror"
 
 	"github.com/stripe/stripe-cli/pkg/ansi"
 	"github.com/stripe/stripe-cli/pkg/config"
@@ -131,14 +131,15 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 	if oc.format != "" && oc.format != "json" {
 		return errorcategory.UserInputErrorf(overviewUnsupportedFormatMessage, oc.format)
 	}
+	if err := stripe.ValidateAPIBaseURL(oc.apiBaseURL); err != nil {
+		return err
+	}
 
 	profile := Config.GetProfile()
 	target, err := oc.resolveOverviewTarget(cmd.Context(), profile)
 	if err != nil {
 		return err
 	}
-
-	versionCh := startOverviewDefaultAPIVersion(cmd.Context(), profile, oc.apiBaseURL, target.creds)
 
 	client, err := newOverviewGraphQLClient(cmd.Context(), graphql.Options{
 		Profile:       profile,
@@ -148,21 +149,26 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 		StripeVersion: requests.StripePreviewVersionHeaderValue,
 	})
 	if err != nil {
-		return overviewUnavailableError(err)
+		return overviewUnavailableError()
 	}
 
+	// Fetch the alerts first: a not_found means the command isn't available
+	// for the account, so nothing else needs to be looked up.
 	resp, err := fetchIntegHlthAlerts(cmd.Context(), client)
+	if errors.Is(err, errOverviewNotAvailable) {
+		return overviewUnknownCommandError(cmd)
+	}
 	if err == nil {
 		addIntegHlthAlertDoctorDocs(cmd.Context(), client, resp.Alerts)
 		resp.Alerts = actionableIntegHlthAlerts(resp.Alerts)
+	} else if oc.format == "json" {
+		return err
 	}
-	version := <-versionCh
+
+	version := lookupOverviewDefaultAPIVersion(cmd.Context(), oc.apiBaseURL, profile, target.creds, target.creds.Livemode())
 
 	out := cmd.OutOrStdout()
 	if oc.format == "json" {
-		if err != nil {
-			return err
-		}
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		return enc.Encode(newOverviewJSON(target, version, resp.Alerts))
@@ -232,19 +238,47 @@ func nonEmpty(s string) *string {
 	return &s
 }
 
-func overviewUnavailableError(err error) error {
-	log.Debugf("stripe overview: %v", err)
+func overviewUnavailableError() error {
 	return errorcategory.New(errorcategory.API, overviewUnavailableMessage)
 }
 
+// errOverviewNotAvailable means the integration health alerts API isn't
+// available for the account, which gates the command's rollout.
+var errOverviewNotAvailable = errors.New("`stripe overview` isn't available for this account")
+
 func overviewGraphQLError(err error) error {
+	if isGraphQLNotFound(err) {
+		return errOverviewNotAvailable
+	}
+
 	var httpErr *genqlient.HTTPError
 	if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusUnauthorized {
-		log.Debugf("stripe overview: %v", err)
 		return errorcategory.New(errorcategory.Auth, overviewCredentialsRejectedMessage)
 	}
 
-	return overviewUnavailableError(err)
+	return overviewUnavailableError()
+}
+
+func isGraphQLNotFound(err error) bool {
+	var errs gqlerror.List
+	if !errors.As(err, &errs) {
+		return false
+	}
+	for _, e := range errs {
+		apiErr, _ := e.Extensions["error"].(map[string]interface{})
+		if code, _ := apiErr["code"].(string); code == "not_found" {
+			return true
+		}
+	}
+	return false
+}
+
+func overviewUnknownCommandError(cmd *cobra.Command) error {
+	parent := "stripe"
+	if cmd.HasParent() {
+		parent = cmd.Parent().CommandPath()
+	}
+	return errorcategory.Errorf(errorcategory.UserInput, "unknown command %q for %q", cmd.Name(), parent)
 }
 
 func renderIntegHlthAlerts(w io.Writer, alerts []integHlthAlert) {
