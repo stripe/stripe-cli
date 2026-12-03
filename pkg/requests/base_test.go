@@ -1215,3 +1215,15 @@ func TestMakeRequest_AllowsStripeFixtureAPIBase(t *testing.T) {
 		require.NotContains(t, err.Error(), "invalid API base URL", apiBase)
 	}
 }
+
+func TestMakeRequest_AllowsDashboardBaseURL(t *testing.T) {
+	// Signed-out plugin lookups go to the Dashboard host. The context is
+	// already canceled, so nothing is sent: the request has to get past the
+	// base URL check and fail only because of the cancellation.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	rb := Base{APIBaseURL: stripe.DefaultDashboardBaseURL, Method: http.MethodGet}
+	_, err := rb.MakeRequest(ctx, stripe.Credentials{}, "/ajax/stripecli/plugins_metadata", &RequestParameters{}, nil, true, nil)
+	require.ErrorIs(t, err, context.Canceled)
+}
