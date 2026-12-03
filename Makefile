@@ -112,9 +112,9 @@ todo:
 # Releases a new version
 release:
 # Starts the release workflow for master's latest commit. Nothing is built or
-# tagged from your local machine. Prefer starting it from the Actions tab,
-# which this points people to; this target is a fallback.
-	@echo "Tip: prefer starting releases from the Actions tab, which shows the run as it starts:"
+# tagged from your local machine. Prefer starting it from GitHub instead of the
+# command line, which this points people to; this target is a fallback.
+	@echo "Tip: prefer starting releases from GitHub instead of the command line:"
 	@echo "  https://github.com/stripe/stripe-cli/actions/workflows/release.yml  (click \"Run workflow\")"
 	@echo ""
 	@latest=$$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$$' | sort -V | tail -1); \
