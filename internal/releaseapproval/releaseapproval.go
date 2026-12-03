@@ -1,10 +1,11 @@
-// Package releaseapproval describes a release that is waiting for approval:
-// the Slack message the release workflow posts, and the summary it shows on the
-// workflow run page.
+// Package releaseapproval describes a release as it moves through the release
+// workflow: the Slack message the workflow posts and keeps up to date, and the
+// summary it shows on the workflow run page.
 package releaseapproval
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -23,7 +24,35 @@ type PullRequest struct {
 	Title  string
 }
 
-// Release describes a release that is waiting for approval.
+// Status is where a release is in the release workflow.
+type Status string
+
+// The statuses a release moves through. A release starts out waiting for
+// approval, is approved or rejected, and an approved release ends up released,
+// failed or canceled.
+const (
+	StatusWaiting  Status = "waiting"
+	StatusApproved Status = "approved"
+	StatusReleased Status = "released"
+	StatusFailed   Status = "failed"
+	StatusRejected Status = "rejected"
+	StatusCanceled Status = "canceled"
+)
+
+// Statuses lists every valid Status, in the order a release moves through them.
+var Statuses = []Status{StatusWaiting, StatusApproved, StatusReleased, StatusFailed, StatusRejected, StatusCanceled}
+
+// Valid reports whether s is one of Statuses.
+func (s Status) Valid() bool {
+	for _, status := range Statuses {
+		if s == status {
+			return true
+		}
+	}
+	return false
+}
+
+// Release describes a release and where it is in the release workflow.
 type Release struct {
 	ServerURL    string // e.g. https://github.com
 	Repository   string // e.g. stripe/stripe-cli
@@ -32,6 +61,8 @@ type Release struct {
 	Commit       string // full sha of the commit being released
 	Actor        string
 	RunURL       string
+	Status       Status
+	Approver     string // who approved or rejected the release, if known
 	PullRequests []PullRequest
 }
 
@@ -52,14 +83,51 @@ func ParsePullRequests(subjects string) []PullRequest {
 	return prs
 }
 
-// Message returns the Slack mrkdwn text announcing that r is waiting for
-// approval, followed by the pull requests it includes.
+// Headline returns a one-line Slack mrkdwn description of r's status. It opens
+// Message, and on its own is the thread reply posted when the status changes.
+func Headline(r Release) string {
+	name := fmt.Sprintf("*%s@%s*", escape(r.Repository), escape(r.Tag))
+	by := ""
+	if r.Approver != "" {
+		by = fmt.Sprintf(" by `%s`", escape(r.Approver))
+	}
+
+	switch r.Status {
+	case StatusWaiting:
+		return fmt.Sprintf(":hourglass_flowing_sand: Release %s is waiting for approval.", name)
+	case StatusApproved:
+		return fmt.Sprintf(":rocket: Release %s was approved%s and is publishing.", name, by)
+	case StatusReleased:
+		return fmt.Sprintf(":white_check_mark: Release %s was published.", name)
+	case StatusFailed:
+		return fmt.Sprintf(":x: Release %s failed.", name)
+	case StatusRejected:
+		return fmt.Sprintf(":no_entry_sign: Release %s was rejected%s.", name, by)
+	case StatusCanceled:
+		return fmt.Sprintf(":heavy_minus_sign: Release %s was canceled.", name)
+	default:
+		return fmt.Sprintf(":grey_question: Release %s is in an unknown state.", name)
+	}
+}
+
+// Message returns the Slack mrkdwn text describing r and its status, followed
+// by the pull requests it includes. The workflow posts it once and then edits
+// it as the status changes.
 func Message(r Release) string {
 	var b strings.Builder
 
-	fmt.Fprintf(&b, ":hourglass_flowing_sand: Release *%s@%s* is waiting for approval.\n",
-		escape(r.Repository), escape(r.Tag))
-	fmt.Fprintf(&b, "<%s|Review deployment> · Triggered by `%s`", r.RunURL, escape(r.Actor))
+	b.WriteString(Headline(r))
+	b.WriteString("\n")
+	switch r.Status {
+	case StatusWaiting:
+		fmt.Fprintf(&b, "<%s|Review deployment>", r.RunURL)
+	case StatusReleased:
+		fmt.Fprintf(&b, "<%s/%s/releases/tag/%s|Release notes> · <%s|View run>",
+			r.ServerURL, r.Repository, url.PathEscape(r.Tag), r.RunURL)
+	default:
+		fmt.Fprintf(&b, "<%s|View run>", r.RunURL)
+	}
+	fmt.Fprintf(&b, " · Triggered by `%s`", escape(r.Actor))
 
 	count := len(r.PullRequests)
 	if count == 0 {

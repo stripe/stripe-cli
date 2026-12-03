@@ -1,9 +1,11 @@
 // Command release-approval-message reads commit subjects on stdin, one per
-// line, and describes the release that is waiting for approval.
+// line, and describes the release and its --status.
 //
 // The release workflow feeds it the first-parent commit subjects between the
 // previous release and the commit being released. With --format=slack (the
-// default) it writes the JSON payload for a Slack incoming webhook; with
+// default) it writes a Slack message payload, {"text": ...}, for
+// chat.postMessage or chat.update; with --format=slack-headline it writes the
+// one-line payload posted as a thread reply when the status changes; with
 // --format=markdown it writes the summary shown on the workflow run page.
 package main
 
@@ -13,13 +15,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/stripe/stripe-cli/internal/releaseapproval"
 )
 
 func main() {
 	var r releaseapproval.Release
-	var format string
+	var format, status string
 
 	flag.StringVar(&r.ServerURL, "server-url", "https://github.com", "GitHub server url")
 	flag.StringVar(&r.Repository, "repository", "", "repository being released, e.g. stripe/stripe-cli")
@@ -28,8 +31,15 @@ func main() {
 	flag.StringVar(&r.Commit, "commit", "", "full sha of the commit being released")
 	flag.StringVar(&r.Actor, "actor", "", "user who started the release")
 	flag.StringVar(&r.RunURL, "run-url", "", "url of the workflow run awaiting approval")
-	flag.StringVar(&format, "format", "slack", "output format: slack or markdown")
+	flag.StringVar(&status, "status", string(releaseapproval.StatusWaiting), "status of the release, one of "+statuses())
+	flag.StringVar(&r.Approver, "approver", "", "who approved or rejected the release, if known")
+	flag.StringVar(&format, "format", "slack", "output format: slack, slack-headline or markdown")
 	flag.Parse()
+
+	r.Status = releaseapproval.Status(status)
+	if !r.Status.Valid() {
+		failf("unknown --status %q, expected one of %s", status, statuses())
+	}
 
 	for _, required := range []struct{ name, value string }{
 		{"repository", r.Repository},
@@ -50,21 +60,33 @@ func main() {
 	}
 	r.PullRequests = releaseapproval.ParsePullRequests(string(subjects))
 
+	var text string
 	switch format {
 	case "markdown":
 		fmt.Print(releaseapproval.Summary(r))
 		return
 	case "slack":
+		text = releaseapproval.Message(r)
+	case "slack-headline":
+		text = releaseapproval.Headline(r)
 	default:
-		failf("unknown --format %q, expected slack or markdown", format)
+		failf("unknown --format %q, expected slack, slack-headline or markdown", format)
 	}
 
 	enc := json.NewEncoder(os.Stdout)
 	// The payload goes to Slack, not into HTML, so keep it readable in the logs.
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(map[string]string{"text": releaseapproval.Message(r)}); err != nil {
+	if err := enc.Encode(map[string]string{"text": text}); err != nil {
 		failf("cannot write payload: %v", err)
 	}
+}
+
+func statuses() string {
+	names := make([]string, len(releaseapproval.Statuses))
+	for i, s := range releaseapproval.Statuses {
+		names[i] = string(s)
+	}
+	return strings.Join(names, ", ")
 }
 
 func failf(format string, args ...any) {
