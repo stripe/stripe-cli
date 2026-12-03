@@ -31,6 +31,7 @@ func main() {
 	flag.StringVar(&r.Commit, "commit", "", "full sha of the commit being released")
 	flag.StringVar(&r.Actor, "actor", "", "user who started the release")
 	flag.StringVar(&r.RunURL, "run-url", "", "url of the workflow run awaiting approval")
+	flag.StringVar(&r.TestsURL, "tests-url", "", "url of the Test workflow run that passed (optional)")
 	flag.StringVar(&status, "status", string(releaseapproval.StatusWaiting), "status of the release, one of "+statuses())
 	flag.StringVar(&r.Approver, "approver", "", "who approved or rejected the release, if known")
 	flag.StringVar(&format, "format", "slack", "output format: slack, slack-headline or markdown")
