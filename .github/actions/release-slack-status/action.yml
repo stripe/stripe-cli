@@ -89,7 +89,7 @@ runs:
             --data "$2" \
             "https://slack.com/api/$1")"
           if [ "$(jq -r .ok <<<"$response")" != true ]; then
-            echo "::error::Slack $1 failed: $(jq -r '.error // .' <<<"$response")" >&2
+            echo "::error::Slack $1 failed: $(jq -r 'if .error == "missing_scope" then "missing_scope (needed: \(.needed // "?"), provided: \(.provided // "?"))" else .error // . end' <<<"$response")" >&2
             return 1
           fi
           printf '%s\n' "$response"

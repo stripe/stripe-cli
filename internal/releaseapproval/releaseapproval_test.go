@@ -210,12 +210,15 @@ func TestSummary(t *testing.T) {
 			PullRequest{Number: "2234", Title: "List pull requests in the release approval Slack notification"},
 			PullRequest{Number: "2228", Title: "Notify #stripe-cli-dev for release approvals"},
 		)
+		r.TestsURL = "https://github.com/stripe/stripe-cli/actions/runs/2"
+
 		assert.Equal(t, lines(
 			"### Releasing v1.55.17",
 			"",
 			"- Previous release: v1.55.16",
-			"- Commit: [`a02fbe7`](https://github.com/stripe/stripe-cli/commit/a02fbe7d0123456789abcdef0123456789abcdef)",
+			"- Commit: [`a02fbe7`](https://github.com/stripe/stripe-cli/commit/a02fbe7d0123456789abcdef0123456789abcdef) on master",
 			"- Requested by: @vcheung-stripe",
+			"- Tests: [passed](https://github.com/stripe/stripe-cli/actions/runs/2)",
 			"",
 			"#### Pull requests (2)",
 			"",
@@ -223,6 +226,10 @@ func TestSummary(t *testing.T) {
 			"- [#2228](https://github.com/stripe/stripe-cli/pull/2228) Notify #stripe-cli-dev for release approvals",
 			"",
 		), Summary(r))
+	})
+
+	t.Run("omits the tests line without a url", func(t *testing.T) {
+		assert.NotContains(t, Summary(release()), "Tests:")
 	})
 
 	t.Run("says when there are no pull requests", func(t *testing.T) {

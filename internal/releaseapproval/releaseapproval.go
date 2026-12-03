@@ -61,6 +61,7 @@ type Release struct {
 	Commit       string // full sha of the commit being released
 	Actor        string
 	RunURL       string
+	TestsURL     string // optional: the Test workflow run that passed on Commit
 	Status       Status
 	Approver     string // who approved or rejected the release, if known
 	PullRequests []PullRequest
@@ -155,8 +156,11 @@ func Summary(r Release) string {
 
 	fmt.Fprintf(&b, "### Releasing %s\n\n", escape(r.Tag))
 	fmt.Fprintf(&b, "- Previous release: %s\n", escape(r.PreviousTag))
-	fmt.Fprintf(&b, "- Commit: [`%s`](%s/%s/commit/%s)\n", shortSHA(r.Commit), r.ServerURL, r.Repository, r.Commit)
+	fmt.Fprintf(&b, "- Commit: [`%s`](%s/%s/commit/%s) on master\n", shortSHA(r.Commit), r.ServerURL, r.Repository, r.Commit)
 	fmt.Fprintf(&b, "- Requested by: @%s\n", escape(r.Actor))
+	if r.TestsURL != "" {
+		fmt.Fprintf(&b, "- Tests: [passed](%s)\n", r.TestsURL)
+	}
 
 	if len(r.PullRequests) == 0 {
 		b.WriteString("\nNo pull requests found since the previous release.\n")

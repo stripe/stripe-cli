@@ -15,15 +15,18 @@ on:
 permissions: {}
 
 jobs:
-  # Works out what is being released, once, for every other job to use, and
-  # summarizes it on the run page for approvers.
+  # Works out what is being released, once, for every other job to use, checks
+  # it is safe to release, and summarizes it on the run page for approvers. If
+  # any check fails, nothing waits for approval and nothing is published.
   prepare:
     runs-on: ubuntu-latest
     permissions:
+      actions: read # checks the Test workflow passed on the commit being released
       contents: read # reads the tag history
     outputs:
       version: ${{ steps.version.outputs.version }}
       previous: ${{ steps.version.outputs.previous }}
+      tests_url: ${{ steps.tests.outputs.url }}
     steps:
       - name: Code checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -39,13 +42,72 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if previous="$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_SHA^" 2>/dev/null)"; then
-            echo "Releasing $VERSION; previous release: $previous"
-            echo "previous=$previous" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::No release found before $VERSION; pull requests will not be listed"
+
+          if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tags must look like vN.N.N, got: $VERSION"
+            exit 1
           fi
+
+          # Only master is released, and the tag on it is what gets built.
+          git fetch --quiet --no-tags origin +refs/heads/master:refs/remotes/origin/master
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::$VERSION tags $GITHUB_SHA, which is not on master"
+            exit 1
+          fi
+
+          # The previous release is the newest other vN.N.N tag. The new one must
+          # be newer and build on it, so the pull requests listed for approval
+          # are exactly the ones being released.
+          previous="$(
+            git tag --list 'v*' \
+              | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } \
+              | { grep -vxF "$VERSION" || true; } \
+              | sort -V \
+              | tail -1
+          )"
+          if [ -z "$previous" ]; then
+            echo "::error::Could not find a release before $VERSION"
+            exit 1
+          fi
+          if [ "$(printf '%s\n%s\n' "$previous" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
+            echo "::error::$VERSION must be newer than the latest release, $previous"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$previous" "$GITHUB_SHA"; then
+            echo "::error::$VERSION must build on the latest release, $previous, but $GITHUB_SHA does not include it"
+            exit 1
+          fi
+
+          echo "Releasing $VERSION; previous release: $previous"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+      # Pushing the tag starts its own Test run, which is still going now, so
+      # look for the run from when the commit was pushed to master.
+      - name: Check tests passed on master
+        id: tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          runs="$(
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?event=push&branch=master&head_sha=$GITHUB_SHA" \
+              --jq '.workflow_runs[] | select(.head_branch == "master") | "\(.status) \(.conclusion) \(.html_url)"'
+          )"
+          echo "Test runs on master for $GITHUB_SHA:"
+          echo "${runs:-none}"
+
+          # A re-run reuses its run, so one passing run is enough.
+          if passed="$(grep -m1 '^completed success ' <<<"$runs")"; then
+            echo "url=${passed##* }" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if grep -qE '^(queued|in_progress|waiting|pending|requested) ' <<<"$runs"; then
+            echo "::error::Tests are still running on master for $GITHUB_SHA; re-run this release once they pass"
+          else
+            echo "::error::Tests have not passed on master for $GITHUB_SHA; fix master before releasing"
+          fi
+          exit 1
       - name: Set up Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
@@ -55,13 +117,13 @@ jobs:
       # can see exactly what they are approving. Informational only, so a
       # failure here never holds up the release.
       - name: Summarize the release
-        if: steps.version.outputs.previous != ''
         continue-on-error: true
         env:
           ACTOR: ${{ github.actor }}
           PREVIOUS: ${{ steps.version.outputs.previous }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SERVER_URL: ${{ github.server_url }}
+          TESTS_URL: ${{ steps.tests.outputs.url }}
           VERSION: ${{ steps.version.outputs.version }}
         shell: bash
         run: |
@@ -76,6 +138,7 @@ jobs:
                 --commit "$GITHUB_SHA" \
                 --actor "$ACTOR" \
                 --run-url "$RUN_URL" \
+                --tests-url "$TESTS_URL" \
             >> "$GITHUB_STEP_SUMMARY"
 
   canary-tests:
@@ -104,7 +167,7 @@ jobs:
       ts: ${{ steps.slack.outputs.ts }}
     steps:
       - name: Code checkout
-        if: github.repository == 'stripe/stripe-cli' && needs.prepare.outputs.previous != ''
+        if: github.repository == 'stripe/stripe-cli'
         id: checkout
         continue-on-error: true
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
