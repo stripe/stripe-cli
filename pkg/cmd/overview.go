@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -27,13 +28,16 @@ var (
 
 // Error messages `stripe overview` shows.
 const (
-	overviewRequiresLoginMessage       = "`stripe overview` requires `stripe login`. Run `stripe login`, then try again."
-	overviewCredentialsRejectedMessage = "Your credentials were rejected. Run `stripe login` to log in again."
-	overviewUnavailableMessage         = "We're having trouble loading your integration health insights right now. Please try again later."
+	overviewRequiresLoginMessage            = "`stripe overview` requires `stripe login`. Run `stripe login`, then try again."
+	overviewLiveAccountNotAuthorizedMessage = "Your live account isn't authorized. Run `stripe login` to authorize it, then run `stripe overview --force-live`."
+	overviewLiveAccountLookupFailedMessage  = "We couldn't find the live account for your sandbox right now. Please try again later."
+	overviewCredentialsRejectedMessage      = "Your credentials were rejected. Run `stripe login` to log in again."
+	overviewUnavailableMessage              = "We're having trouble loading your integration health insights right now. Please try again later."
 )
 
 type overviewCmd struct {
 	cmd        *cobra.Command
+	forceLive  bool
 	apiBaseURL string
 }
 
@@ -48,11 +52,14 @@ func newOverviewCmd() *overviewCmd {
 		Long: `Show integration health alerts Stripe has detected for your account,
 along with why each matters and what to do about it.
 
-Uses the mode of your active account context.`,
-		Example: `stripe overview`,
-		RunE:    oc.runOverviewCmd,
+Uses the mode of your active account context. If you're in a sandbox, run
+'stripe overview --force-live' to see insights for your live account.`,
+		Example: `stripe overview
+  stripe overview --force-live`,
+		RunE: oc.runOverviewCmd,
 	}
 
+	oc.cmd.Flags().BoolVar(&oc.forceLive, "force-live", false, "In a sandbox, show insights for the live account that owns it")
 	oc.cmd.Flags().StringVar(&oc.apiBaseURL, "api-base", stripe.DefaultAPIBaseURL, "Sets the API base URL")
 	oc.cmd.Flags().MarkHidden("api-base") //nolint:errcheck
 
@@ -61,7 +68,7 @@ Uses the mode of your active account context.`,
 
 func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 	profile := Config.GetProfile()
-	target, err := oc.resolveOverviewTarget(profile)
+	target, err := oc.resolveOverviewTarget(cmd.Context(), profile)
 	if err != nil {
 		return err
 	}
@@ -71,6 +78,7 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 	client, err := newOverviewGraphQLClient(cmd.Context(), graphql.Options{
 		Profile:       profile,
 		Livemode:      target.creds.Livemode(),
+		Credentials:   &target.creds,
 		APIBaseURL:    oc.apiBaseURL,
 		StripeVersion: requests.StripePreviewVersionHeaderValue,
 	})
@@ -86,22 +94,27 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 	version := <-versionCh
 
 	out := cmd.OutOrStdout()
+	renderForcedLiveHeader(out, target)
 	renderDefaultAPIVersion(out, version)
 	if err != nil {
+		renderSandboxFooter(out, target.footer)
 		return err
 	}
 	renderIntegHlthAlerts(out, resp.Alerts)
+	renderSandboxFooter(out, target.footer)
 	return nil
 }
 
 // overviewTarget is the account `stripe overview` reads insights for.
 type overviewTarget struct {
-	creds stripe.Credentials
+	creds      stripe.Credentials
+	footer     sandboxFooter
+	forcedLive bool
 }
 
 // resolveOverviewTarget picks the credentials to read insights with: the
-// active account's.
-func (oc *overviewCmd) resolveOverviewTarget(profile *config.Profile) (overviewTarget, error) {
+// active account's, or with --force-live in a sandbox, its live account's.
+func (oc *overviewCmd) resolveOverviewTarget(ctx context.Context, profile *config.Profile) (overviewTarget, error) {
 	creds, err := resolveOverviewCredentials(profile)
 	if err != nil {
 		return overviewTarget{}, err
@@ -109,7 +122,29 @@ func (oc *overviewCmd) resolveOverviewTarget(profile *config.Profile) (overviewT
 	if creds.OAKContext == "" {
 		return overviewTarget{}, errorcategory.New(errorcategory.Auth, overviewRequiresLoginMessage)
 	}
-	return overviewTarget{creds: creds}, nil
+
+	if creds.Livemode() {
+		return overviewTarget{creds: creds}, nil
+	}
+
+	parentID, ok := lookupOverviewSandboxParent(ctx, oc.apiBaseURL, profile, creds)
+	if !oc.forceLive {
+		if ok && parentID == "" {
+			return overviewTarget{creds: creds, footer: sandboxFooterLogin}, nil
+		}
+		// If the lookup failed, still point to --force-live, which reports
+		// whether the live account needs authorizing.
+		return overviewTarget{creds: creds, footer: sandboxFooterForceLive}, nil
+	}
+
+	if !ok {
+		return overviewTarget{}, errorcategory.New(errorcategory.API, overviewLiveAccountLookupFailedMessage)
+	}
+	if parentID == "" {
+		return overviewTarget{}, errorcategory.New(errorcategory.UserInput, overviewLiveAccountNotAuthorizedMessage)
+	}
+	live := stripe.NewOAKCredentials(creds.Token, parentID, true)
+	return overviewTarget{creds: live, forcedLive: true}, nil
 }
 
 func activeOverviewCredentials(profile *config.Profile) (stripe.Credentials, error) {
