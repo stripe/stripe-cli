@@ -66,6 +66,8 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	versionCh := startOverviewDefaultAPIVersion(cmd.Context(), profile, oc.apiBaseURL, target.creds)
+
 	client, err := newOverviewGraphQLClient(cmd.Context(), graphql.Options{
 		Profile:       profile,
 		Livemode:      target.creds.Livemode(),
@@ -77,13 +79,18 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 	}
 
 	resp, err := fetchIntegHlthAlerts(cmd.Context(), client)
+	if err == nil {
+		addIntegHlthAlertDoctorDocs(cmd.Context(), client, resp.Alerts)
+		resp.Alerts = actionableIntegHlthAlerts(resp.Alerts)
+	}
+	version := <-versionCh
+
+	out := cmd.OutOrStdout()
+	renderDefaultAPIVersion(out, version)
 	if err != nil {
 		return err
 	}
-	addIntegHlthAlertDoctorDocs(cmd.Context(), client, resp.Alerts)
-	resp.Alerts = actionableIntegHlthAlerts(resp.Alerts)
-
-	renderIntegHlthAlerts(cmd.OutOrStdout(), resp.Alerts)
+	renderIntegHlthAlerts(out, resp.Alerts)
 	return nil
 }
 

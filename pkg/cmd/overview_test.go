@@ -29,7 +29,7 @@ func TestOverviewCmd_UsesActiveContextModeAndPreviewVersion(t *testing.T) {
 		return gatewayClient(server), nil
 	}
 	t.Cleanup(func() { newOverviewGraphQLClient = orig })
-	stubOverviewCredentials(t, stripe.NewOAKCredentials("oak_123", "acct_live", true))
+	stubOverviewDefaultAPIVersion(t, "")
 
 	oc := newOverviewCmd()
 	var out bytes.Buffer
@@ -40,6 +40,37 @@ func TestOverviewCmd_UsesActiveContextModeAndPreviewVersion(t *testing.T) {
 	assert.True(t, gotOpts.Livemode)
 	assert.Equal(t, requests.StripePreviewVersionHeaderValue, gotOpts.StripeVersion)
 	assert.Contains(t, out.String(), "Run `stripe docs /payments/payment-methods/dynamic-payment-methods` and follow the guide to make this change.")
+	assert.NotContains(t, out.String(), "default API version")
+}
+
+func TestOverviewCmd_PrintsDefaultAPIVersion(t *testing.T) {
+	stubOverviewGateway(t, newIntegHlthGateway(t, http.StatusOK, integHlthAlertsBody, nil))
+	stubOverviewDefaultAPIVersion(t, "2024-06-20")
+
+	oc := newOverviewCmd()
+	var out bytes.Buffer
+	oc.cmd.SetOut(&out)
+	oc.cmd.SetArgs([]string{})
+	require.NoError(t, oc.cmd.Execute())
+
+	assert.Equal(t, "Your account's default API version is 2024-06-20.\n\n"+
+		"We recommend this action to keep your integration healthy:\n1. Use dynamic payment methods. Run `stripe docs /payments/payment-methods/dynamic-payment-methods` and follow the guide to make this change.\n", out.String())
+}
+
+func TestOverviewCmd_PrintsDefaultAPIVersionWhenAlertsFail(t *testing.T) {
+	body := `{"errors":[{"message":"internal error"}]}`
+	stubOverviewGateway(t, newIntegHlthGateway(t, http.StatusOK, body, nil))
+	stubOverviewDefaultAPIVersion(t, "2024-06-20")
+
+	oc := newOverviewCmd()
+	var out bytes.Buffer
+	oc.cmd.SetOut(&out)
+	oc.cmd.SilenceUsage = true
+	oc.cmd.SetArgs([]string{})
+	err := oc.cmd.Execute()
+
+	require.EqualError(t, err, overviewUnavailableMessage)
+	assert.Equal(t, "Your account's default API version is 2024-06-20.\n\n", out.String())
 }
 
 func TestOverviewCmd_RejectsAPIKeys(t *testing.T) {
@@ -64,6 +95,29 @@ func TestOverviewCmd_RejectsAPIKeys(t *testing.T) {
 	assert.Equal(t, errorcategory.Auth, category)
 }
 
+func TestDefaultAPIVersion_UsesOAuthCredentials(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v1/stripecli/account_facts", r.URL.Path)
+		assert.Equal(t, "acct_123", r.Header.Get("Stripe-Context"))
+		_, _ = w.Write([]byte(`{"api_versions":["2024-06-20"],"default_api_version":"2024-06-20"}`))
+	}))
+	t.Cleanup(server.Close)
+
+	creds := stripe.NewOAKCredentials("oak_test_123", "acct_123", true)
+	assert.Equal(t, "2024-06-20", defaultAPIVersion(context.Background(), server.URL, nil, creds, true))
+}
+
+func TestDefaultAPIVersion_SwallowsErrors(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":{"message":"Unrecognized request URL"}}`))
+	}))
+	t.Cleanup(server.Close)
+
+	creds := stripe.NewOAKCredentials("oak_test_123", "acct_123", true)
+	assert.Empty(t, defaultAPIVersion(context.Background(), server.URL, nil, creds, true))
+}
+
 func stubOverviewGateway(t *testing.T, server *httptest.Server) {
 	t.Helper()
 	orig := newOverviewGraphQLClient
@@ -71,6 +125,20 @@ func stubOverviewGateway(t *testing.T, server *httptest.Server) {
 		return gatewayClient(server), nil
 	}
 	t.Cleanup(func() { newOverviewGraphQLClient = orig })
+}
+
+// stubOverviewDefaultAPIVersion also stubs the active account as a live OAuth
+// account; sandbox tests override that with stubOverviewCredentials.
+func stubOverviewDefaultAPIVersion(t *testing.T, version string) {
+	t.Helper()
+	orig := startOverviewDefaultAPIVersion
+	startOverviewDefaultAPIVersion = func(context.Context, *config.Profile, string, stripe.Credentials) <-chan string {
+		ch := make(chan string, 1)
+		ch <- version
+		return ch
+	}
+	t.Cleanup(func() { startOverviewDefaultAPIVersion = orig })
+	stubOverviewCredentials(t, stripe.NewOAKCredentials("oak_123", "acct_live", true))
 }
 
 func stubOverviewCredentials(t *testing.T, creds stripe.Credentials) {
@@ -151,7 +219,7 @@ func TestOverviewCmd_ShowsEmptyStateWhenNoAlertHasAnActionTitle(t *testing.T) {
 		"": integHlthAlertsPage("", `{"health_insight_id": "heins_1", "predicate_name": "LEGACY_PAYMENT_METHODS", "status": "open", "doctor_topic": "dpm", `+
 			`"health_insight": {"summary": "Your integration pins payment_method_types"}}`),
 	}, nil))
-	stubOverviewCredentials(t, stripe.NewOAKCredentials("oak_123", "acct_live", true))
+	stubOverviewDefaultAPIVersion(t, "")
 
 	oc := newOverviewCmd()
 	var out bytes.Buffer
@@ -167,7 +235,7 @@ func TestOverviewCmd_ShowsEmptyStateWhenNoAlertHasAFix(t *testing.T) {
 	stubOverviewGateway(t, newIntegHlthPagedGateway(t, map[string]string{
 		"": integHlthAlertsPage("", integHlthAlertJSON("heins_1", "LEGACY_PAYMENT_METHODS")),
 	}, nil))
-	stubOverviewCredentials(t, stripe.NewOAKCredentials("oak_123", "acct_live", true))
+	stubOverviewDefaultAPIVersion(t, "")
 
 	oc := newOverviewCmd()
 	var out bytes.Buffer
@@ -179,7 +247,7 @@ func TestOverviewCmd_ShowsEmptyStateWhenNoAlertHasAFix(t *testing.T) {
 }
 
 func TestOverviewCmd_ClientSetupErrorShowsFriendlyMessage(t *testing.T) {
-	stubOverviewCredentials(t, stripe.NewOAKCredentials("oak_123", "acct_live", true))
+	stubOverviewDefaultAPIVersion(t, "")
 	orig := newOverviewGraphQLClient
 	newOverviewGraphQLClient = func(context.Context, graphql.Options) (genqlient.Client, error) {
 		return nil, errors.New(`could not resolve the workspace for acct_123: Request failed, status=400, body={"error": {}}`)
