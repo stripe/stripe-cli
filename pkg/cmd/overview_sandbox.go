@@ -74,3 +74,16 @@ func renderSandboxFooter(w io.Writer, footer sandboxFooter) {
 	case noSandboxFooter:
 	}
 }
+
+func sandboxNotice(footer sandboxFooter) *overviewJSONNotice {
+	forceLive := overviewJSONStep{Command: forceLiveCommand, Purpose: "Show recommended actions for the live account that owns this sandbox."}
+	switch footer {
+	case sandboxFooterForceLive:
+		return &overviewJSONNotice{Message: sandboxNoticeMessage, NextSteps: []overviewJSONStep{forceLive}}
+	case sandboxFooterLogin:
+		login := overviewJSONStep{Command: loginCommand, Purpose: "Authorize the live account that owns this sandbox."}
+		return &overviewJSONNotice{Message: sandboxNoticeMessage, NextSteps: []overviewJSONStep{login, forceLive}}
+	case noSandboxFooter:
+	}
+	return nil
+}

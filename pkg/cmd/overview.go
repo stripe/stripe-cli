@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -28,6 +29,7 @@ var (
 
 // Error messages `stripe overview` shows.
 const (
+	overviewUnsupportedFormatMessage        = "unsupported --format %q (supported: json)"
 	overviewRequiresLoginMessage            = "`stripe overview` requires `stripe login`. Run `stripe login`, then try again."
 	overviewLiveAccountNotAuthorizedMessage = "Your live account isn't authorized. Run `stripe login` to authorize it, then run `stripe overview --force-live`."
 	overviewLiveAccountLookupFailedMessage  = "We couldn't find the live account for your sandbox right now. Please try again later."
@@ -35,8 +37,65 @@ const (
 	overviewUnavailableMessage              = "We're having trouble loading your integration health insights right now. Please try again later."
 )
 
+// overviewJSON is the --format json output. It carries what the text output
+// shows, in a stable shape for scripts and agents.
+type overviewJSON struct {
+	Account            overviewJSONAccount  `json:"account"`
+	DefaultAPIVersion  string               `json:"default_api_version,omitempty"`
+	RecommendedActions []overviewJSONAction `json:"recommended_actions"`
+	Notice             *overviewJSONNotice  `json:"notice,omitempty"`
+}
+
+type overviewJSONAccount struct {
+	ID   string `json:"id,omitempty"`
+	Mode string `json:"mode"`
+}
+
+type overviewJSONAction struct {
+	Title string            `json:"title"`
+	Guide overviewJSONGuide `json:"guide"`
+}
+
+type overviewJSONGuide struct {
+	Command string `json:"command"`
+}
+
+type overviewJSONNotice struct {
+	Message   string             `json:"message"`
+	NextSteps []overviewJSONStep `json:"next_steps"`
+}
+
+type overviewJSONStep struct {
+	Command string `json:"command"`
+	Purpose string `json:"purpose"`
+}
+
+func newOverviewJSON(target overviewTarget, version string, alerts []integHlthAlert) overviewJSON {
+	out := overviewJSON{
+		Account:            overviewJSONAccount{ID: target.creds.OAKContext, Mode: overviewAccountMode(target.creds)},
+		DefaultAPIVersion:  version,
+		RecommendedActions: make([]overviewJSONAction, 0, len(alerts)),
+		Notice:             sandboxNotice(target.footer),
+	}
+	for _, a := range alerts {
+		out.RecommendedActions = append(out.RecommendedActions, overviewJSONAction{
+			Title: integHlthAlertActionTitle(a),
+			Guide: overviewJSONGuide{Command: integHlthAlertDocsCommand(a)},
+		})
+	}
+	return out
+}
+
+func overviewAccountMode(creds stripe.Credentials) string {
+	if creds.Livemode() {
+		return "live"
+	}
+	return "sandbox"
+}
+
 type overviewCmd struct {
 	cmd        *cobra.Command
+	format     string
 	forceLive  bool
 	apiBaseURL string
 }
@@ -55,10 +114,12 @@ along with why each matters and what to do about it.
 Uses the mode of your active account context. If you're in a sandbox, run
 'stripe overview --force-live' to see insights for your live account.`,
 		Example: `stripe overview
-  stripe overview --force-live`,
+  stripe overview --force-live
+  stripe overview --format json`,
 		RunE: oc.runOverviewCmd,
 	}
 
+	oc.cmd.Flags().StringVar(&oc.format, "format", "", "Output format: 'json' for a stable JSON schema (suitable for scripts and agents)")
 	oc.cmd.Flags().BoolVar(&oc.forceLive, "force-live", false, "In a sandbox, show insights for the live account that owns it")
 	oc.cmd.Flags().StringVar(&oc.apiBaseURL, "api-base", stripe.DefaultAPIBaseURL, "Sets the API base URL")
 	oc.cmd.Flags().MarkHidden("api-base") //nolint:errcheck
@@ -67,6 +128,10 @@ Uses the mode of your active account context. If you're in a sandbox, run
 }
 
 func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
+	if oc.format != "" && oc.format != "json" {
+		return errorcategory.UserInputErrorf(overviewUnsupportedFormatMessage, oc.format)
+	}
+
 	profile := Config.GetProfile()
 	target, err := oc.resolveOverviewTarget(cmd.Context(), profile)
 	if err != nil {
@@ -94,6 +159,15 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 	version := <-versionCh
 
 	out := cmd.OutOrStdout()
+	if oc.format == "json" {
+		if err != nil {
+			return err
+		}
+		enc := json.NewEncoder(out)
+		enc.SetIndent("", "  ")
+		return enc.Encode(newOverviewJSON(target, version, resp.Alerts))
+	}
+
 	renderForcedLiveHeader(out, target)
 	renderDefaultAPIVersion(out, version)
 	if err != nil {

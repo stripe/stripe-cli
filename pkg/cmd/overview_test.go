@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -71,6 +72,25 @@ func TestOverviewCmd_PrintsDefaultAPIVersionWhenAlertsFail(t *testing.T) {
 
 	require.EqualError(t, err, overviewUnavailableMessage)
 	assert.Equal(t, "Your account's default API version is 2024-06-20.\n\n", out.String())
+}
+
+func TestOverviewCmd_JSONIncludesDefaultAPIVersion(t *testing.T) {
+	stubOverviewGateway(t, newIntegHlthGateway(t, http.StatusOK, integHlthAlertsBody, nil))
+	stubOverviewDefaultAPIVersion(t, "2024-06-20")
+
+	oc := newOverviewCmd()
+	var out bytes.Buffer
+	oc.cmd.SetOut(&out)
+	oc.cmd.SetArgs([]string{"--format", "json"})
+	require.NoError(t, oc.cmd.Execute())
+
+	assert.JSONEq(t, `{
+		"account": {"id": "acct_live", "mode": "live"},
+		"default_api_version": "2024-06-20",
+		"recommended_actions": [
+			{"title": "Use dynamic payment methods", "guide": {"command": "stripe docs /payments/payment-methods/dynamic-payment-methods"}}
+		]
+	}`, out.String())
 }
 
 func TestOverviewCmd_RejectsAPIKeys(t *testing.T) {
@@ -148,6 +168,23 @@ func stubOverviewCredentials(t *testing.T, creds stripe.Credentials) {
 		return creds, nil
 	}
 	t.Cleanup(func() { resolveOverviewCredentials = orig })
+}
+
+func TestOverviewCmd_ReturnsEveryAlert(t *testing.T) {
+	stubOverviewGateway(t, newIntegHlthPagedGateway(t, map[string]string{
+		"": integHlthAlertsPage("", integHlthDPMAlertJSON("heins_1"), integHlthDPMAlertJSON("heins_2")),
+	}, nil))
+	stubOverviewDefaultAPIVersion(t, "")
+
+	oc := newOverviewCmd()
+	var out bytes.Buffer
+	oc.cmd.SetOut(&out)
+	oc.cmd.SetArgs([]string{"--format", "json"})
+	require.NoError(t, oc.cmd.Execute())
+
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(out.Bytes(), &got))
+	assert.Len(t, got["recommended_actions"], 2)
 }
 
 func TestRenderIntegHlthAlerts_PointsToStripeDocsForDocsStripeComDoctorDoc(t *testing.T) {
