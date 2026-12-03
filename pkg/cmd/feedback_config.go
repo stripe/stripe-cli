@@ -24,9 +24,9 @@ type feedbackConfigCmd struct {
 func newFeedbackConfigCmd() *feedbackConfigCmd {
 	config := &feedbackConfigCmd{}
 	config.cmd = &cobra.Command{
-		Use:   "config",
-		Args:  validators.NoArgs,
-		Short: "Retrieve feedback configuration as JSON",
+		Use:    "config",
+		Args:   validators.NoArgs,
+		Short:  "Retrieve feedback configuration as JSON",
 		Hidden: true,
 		RunE:   config.runFeedbackConfigCmd,
 	}
