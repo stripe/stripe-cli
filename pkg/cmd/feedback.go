@@ -197,7 +197,9 @@ For help with your account or integration, use https://support.stripe.com`,
 	defaultHelp := feedback.cmd.HelpFunc()
 	feedback.cmd.SetHelpFunc(func(cmd *cobra.Command, args []string) {
 		defaultHelp(cmd, args)
-		fmt.Fprintf(cmd.OutOrStdout(), "\nFeature options:\n%s\n\n", formatFeedbackFeatureAreas(feedbackFeatureAreas))
+		if cmd == feedback.cmd {
+			fmt.Fprintf(cmd.OutOrStdout(), "\nFeature options:\n%s\n\n", formatFeedbackFeatureAreas(feedbackFeatureAreas))
+		}
 	})
 
 	feedback.cmd.Flags().SortFlags = false
@@ -210,6 +212,8 @@ For help with your account or integration, use https://support.stripe.com`,
 
 	feedback.cmd.Flags().StringVar(&feedback.apiBaseURL, "api-base", stripe.DefaultAPIBaseURL, "Sets the API base URL")
 	feedback.cmd.Flags().MarkHidden("api-base") // #nosec G104
+
+	feedback.cmd.AddCommand(newFeedbackConfigCmd().cmd)
 
 	return feedback
 }
