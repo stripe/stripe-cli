@@ -91,7 +91,7 @@ func TestWithWorkspaceContext(t *testing.T) {
 	stubWorkspace := func(t *testing.T, wc requests.WorkspaceContext, err error) {
 		t.Helper()
 		orig := getWorkspaceContext
-		getWorkspaceContext = func(context.Context, string, *config.Profile, stripe.Credentials, bool) (requests.WorkspaceContext, error) {
+		getWorkspaceContext = func(context.Context, string, *config.Profile, stripe.Credentials, bool, bool) (requests.WorkspaceContext, error) {
 			return wc, err
 		}
 		t.Cleanup(func() { getWorkspaceContext = orig })
@@ -140,7 +140,7 @@ func TestWithWorkspaceContext_Sandbox(t *testing.T) {
 	stubWorkspaceContextUnused := func(t *testing.T) {
 		t.Helper()
 		orig := getWorkspaceContext
-		getWorkspaceContext = func(context.Context, string, *config.Profile, stripe.Credentials, bool) (requests.WorkspaceContext, error) {
+		getWorkspaceContext = func(context.Context, string, *config.Profile, stripe.Credentials, bool, bool) (requests.WorkspaceContext, error) {
 			t.Error("workspace_context only supports live mode and should not be called for a sandbox")
 			return requests.WorkspaceContext{}, nil
 		}
