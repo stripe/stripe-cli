@@ -218,7 +218,7 @@ func NewOperationCmd(parentCmd *cobra.Command, opSpec *OperationSpec, cfg *confi
 		}
 	}
 
-	cmd.Flags().SetNormalizeFunc(normalizeBracketNestedFlag)
+	cmd.Flags().SetNormalizeFunc(normalizeOperationFlag)
 	cmd.SetUsageTemplate(operationUsageTemplate(urlParams))
 	cmd.DisableFlagsInUseLine = true
 	operationCmd.Cmd = cmd

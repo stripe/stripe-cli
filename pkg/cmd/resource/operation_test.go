@@ -603,23 +603,131 @@ func TestBracketFlagToGeneratedName(t *testing.T) {
 	require.Equal(t, "shipping.address.line1", bracketFlagToGeneratedName("shipping[address][line1]"))
 }
 
-func TestNewOperationCmd_AcceptsBracketNestedFlag(t *testing.T) {
-	parentCmd := &cobra.Command{Annotations: make(map[string]string)}
-	oc := NewOperationCmd(parentCmd, &OperationSpec{
-		Name:   "create",
-		Path:   "/v2/data/reporting/query_runs",
-		Method: http.MethodPost,
-		Params: map[string]*ParamSpec{
-			"result_options.compress_file": {Type: "boolean", ShortDescription: "Compress the result file"},
-			"sql":                          {Type: "string", ShortDescription: "The SQL to execute"},
-		},
-	}, &config.Config{})
+func TestNewOperationCmd_UnderscoreAliases(t *testing.T) {
+	for _, spelling := range []string{"underscore", "hyphen", "mixed"} {
+		t.Run(spelling, func(t *testing.T) {
+			viper.Reset()
+			parent := &cobra.Command{Use: "test", Annotations: make(map[string]string)}
+			oc := NewOperationCmd(parent, &OperationSpec{
+				Name: "create", Path: "/v1/example", Method: http.MethodPost,
+				Params: map[string]*ParamSpec{
+					"display_name":   {Type: "string"},
+					"unit_amount":    {Type: "integer"},
+					"is_active":      {Type: "boolean"},
+					"product_names":  {Type: "array"},
+					"tax_percentage": {Type: "number"},
+					"extra_fields":   {Type: "clearable_object"},
+				},
+			}, &config.Config{})
+			args := []string{"create", "--dry-run"}
+			for _, param := range []struct{ name, value string }{
+				{"display_name", "Sales_tax-with-hyphens [unchanged]"},
+				{"unit_amount", "123"}, {"is_active", "true"},
+				{"product_names", "first_product"}, {"product_names", "second-product"},
+				{"tax_percentage", "1.25"}, {"extra_fields", ""},
+			} {
+				name := param.name
+				if spelling == "hyphen" || (spelling == "mixed" && name != "display_name") {
+					name = strings.ReplaceAll(name, "_", "-")
+				}
+				args = append(args, "--"+name+"="+param.value)
+			}
+			args = append(args, "-d", "metadata[raw_key-with-hyphen]=raw_value-with-hyphen")
+			var out bytes.Buffer
+			oc.Cmd.SetOut(&out)
+			parent.SetArgs(args)
+			require.NoError(t, parent.Execute())
+			var result requests.DryRunOutput
+			require.NoError(t, json.Unmarshal(out.Bytes(), &result))
+			require.Equal(t, map[string]interface{}{
+				"display_name": "Sales_tax-with-hyphens [unchanged]",
+				"unit_amount":  float64(123), "is_active": true,
+				"product_names":  []interface{}{"first_product", "second-product"},
+				"tax_percentage": "1.25", "extra_fields": "",
+				"metadata": map[string]interface{}{"raw_key-with-hyphen": "raw_value-with-hyphen"},
+			}, result.DryRun.Params)
+			require.Same(t, oc.Cmd.Flags().Lookup("display-name"), oc.Cmd.Flags().Lookup("display_name"))
+			require.Equal(t, "display-name", oc.Cmd.Flags().Lookup("display_name").Name)
+		})
+	}
+}
 
-	err := oc.Cmd.ParseFlags([]string{"--result_options[compress_file]=true"})
-	require.NoError(t, err)
-	require.True(t, oc.Cmd.Flags().Changed("result-options.compress-file"))
-	require.NotNil(t, oc.boolFlags["result-options.compress-file"])
-	require.True(t, *oc.boolFlags["result-options.compress-file"])
+func TestNewOperationCmd_AliasesShareFlagState(t *testing.T) {
+	parent := &cobra.Command{Annotations: make(map[string]string)}
+	oc := NewOperationCmd(parent, &OperationSpec{
+		Name: "create", Method: http.MethodPost,
+		Params: map[string]*ParamSpec{"display_name": {Type: "string"}},
+	}, &config.Config{})
+	require.NoError(t, oc.Cmd.ParseFlags([]string{"--display_name=first", "--display-name=last"}))
+	require.Equal(t, "last", *oc.stringFlags["display-name"])
+	require.True(t, oc.Cmd.Flags().Changed("display_name"))
+	require.True(t, oc.Cmd.Flags().Changed("display-name"))
+}
+
+func TestNewOperationCmd_RejectsUnderscoreAliasesForNonAPIFlags(t *testing.T) {
+	for _, flag := range []string{"dry_run", "api_base", "stripe_account", "unregistered_param"} {
+		t.Run(flag, func(t *testing.T) {
+			parent := &cobra.Command{Annotations: make(map[string]string)}
+			oc := NewOperationCmd(parent, &OperationSpec{Name: "create", Method: http.MethodPost}, &config.Config{})
+			require.ErrorContains(t, oc.Cmd.ParseFlags([]string{"--" + flag + "=value"}), "unknown flag: --"+flag)
+		})
+	}
+}
+
+func TestNewOperationCmd_CanonicalFlagOutput(t *testing.T) {
+	parent := &cobra.Command{Use: "test", Annotations: make(map[string]string)}
+	oc := NewOperationCmd(parent, &OperationSpec{
+		Name: "create", Method: http.MethodPost,
+		Params: map[string]*ParamSpec{"display_name": {Type: "string"}},
+	}, &config.Config{})
+	var out bytes.Buffer
+	usages := oc.Cmd.Flags().FlagUsages()
+	require.Contains(t, usages, "--display-name")
+	require.NotContains(t, usages, "--display_name")
+	parent.SetOut(&out)
+	parent.SetArgs([]string{"__complete", "create", "--display"})
+	require.NoError(t, parent.Execute())
+	require.Contains(t, out.String(), "--display-name")
+	require.NotContains(t, out.String(), "--display_name")
+}
+
+func TestNewOperationCmd_RejectsCanonicalFlagCollisions(t *testing.T) {
+	parent := &cobra.Command{Annotations: make(map[string]string)}
+	require.Panics(t, func() {
+		NewOperationCmd(parent, &OperationSpec{
+			Name: "create", Method: http.MethodPost,
+			Params: map[string]*ParamSpec{
+				"display_name": {Type: "string"},
+				"display-name": {Type: "string"},
+			},
+		}, &config.Config{})
+	})
+}
+
+func TestNewOperationCmd_AcceptsBracketNestedFlag(t *testing.T) {
+	for _, flag := range []string{
+		"result_options[compress_file]", "result-options[compress-file]",
+		"result_options[compress-file]", "result-options.compress-file",
+	} {
+		t.Run(flag, func(t *testing.T) {
+			parentCmd := &cobra.Command{Annotations: make(map[string]string)}
+			oc := NewOperationCmd(parentCmd, &OperationSpec{
+				Name:   "create",
+				Path:   "/v2/data/reporting/query_runs",
+				Method: http.MethodPost,
+				Params: map[string]*ParamSpec{
+					"result_options.compress_file": {Type: "boolean", ShortDescription: "Compress the result file"},
+					"sql":                          {Type: "string", ShortDescription: "The SQL to execute"},
+				},
+			}, &config.Config{})
+
+			err := oc.Cmd.ParseFlags([]string{"--" + flag + "=true"})
+			require.NoError(t, err)
+			require.True(t, oc.Cmd.Flags().Changed("result-options.compress-file"))
+			require.NotNil(t, oc.boolFlags["result-options.compress-file"])
+			require.True(t, *oc.boolFlags["result-options.compress-file"])
+		})
+	}
 }
 
 func TestNewOperationCmd_DottedNestedFlagIsUnknown(t *testing.T) {
