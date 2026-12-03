@@ -360,18 +360,30 @@ func credentialsFromPerformer(client stripe.RequestPerformer) stripe.Credentials
 	return stripe.Credentials{}
 }
 
+// validateClientBaseURL returns an error if client targets a host that Base
+// requests may not be sent to. Every Base request funnels through
+// performRequest, so the destination is checked once there rather than relying
+// on each caller to validate --api-base before credentials are attached.
+// Fixtures may also target other Stripe API hosts (e.g.
+// meter-events.stripe.com), and signed-out plugin lookups go to the Dashboard
+// host, so accept those too.
+func validateClientBaseURL(client stripe.RequestPerformer) error {
+	stripeClient, ok := client.(*stripe.Client)
+	if !ok || stripeClient.BaseURL == nil {
+		return nil
+	}
+
+	baseURL := stripeClient.BaseURL.String()
+	err := stripe.ValidateAPIBaseURL(baseURL)
+	if err == nil || stripe.ValidateFixtureAPIBaseURL(baseURL) == nil || stripe.ValidateDashboardBaseURL(baseURL) == nil {
+		return nil
+	}
+	return err
+}
+
 func (rb *Base) performRequest(ctx context.Context, client stripe.RequestPerformer, path string, params *RequestParameters, data string, errOnStatus bool, additionalConfigure func(req *http.Request) error) ([]byte, error) {
-	// Every Base request funnels through here, so check the destination once
-	// rather than relying on each caller to validate --api-base before
-	// credentials are attached. Fixtures may also target other Stripe API
-	// hosts (e.g. meter-events.stripe.com), so accept those too.
-	if stripeClient, ok := client.(*stripe.Client); ok && stripeClient.BaseURL != nil {
-		baseURL := stripeClient.BaseURL.String()
-		if err := stripe.ValidateAPIBaseURL(baseURL); err != nil {
-			if stripe.ValidateFixtureAPIBaseURL(baseURL) != nil {
-				return []byte{}, err
-			}
-		}
+	if err := validateClientBaseURL(client); err != nil {
+		return []byte{}, err
 	}
 
 	customHeaders, err := parseCustomHeaders(params.headers)
