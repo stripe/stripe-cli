@@ -1,0 +1,202 @@
+package cmd
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+
+	genqlient "github.com/Khan/genqlient/graphql"
+	log "github.com/sirupsen/logrus"
+	"github.com/spf13/cobra"
+
+	"github.com/stripe/stripe-cli/pkg/ansi"
+	"github.com/stripe/stripe-cli/pkg/config"
+	"github.com/stripe/stripe-cli/pkg/errorcategory"
+	"github.com/stripe/stripe-cli/pkg/graphql"
+	"github.com/stripe/stripe-cli/pkg/requests"
+	"github.com/stripe/stripe-cli/pkg/stripe"
+	"github.com/stripe/stripe-cli/pkg/validators"
+)
+
+var (
+	newOverviewGraphQLClient   = graphql.NewClient
+	resolveOverviewCredentials = activeOverviewCredentials
+)
+
+// Error messages `stripe overview` shows.
+const (
+	overviewRequiresLoginMessage       = "`stripe overview` requires `stripe login`. Run `stripe login`, then try again."
+	overviewCredentialsRejectedMessage = "Your credentials were rejected. Run `stripe login` to log in again."
+	overviewUnavailableMessage         = "We're having trouble loading your integration health insights right now. Please try again later."
+)
+
+type overviewCmd struct {
+	cmd        *cobra.Command
+	apiBaseURL string
+}
+
+func newOverviewCmd() *overviewCmd {
+	oc := &overviewCmd{}
+
+	oc.cmd = &cobra.Command{
+		Use:    "overview",
+		Args:   validators.NoArgs,
+		Hidden: true,
+		Short:  "Show integration health alerts for your account",
+		Long: `Show integration health alerts Stripe has detected for your account,
+along with why each matters and what to do about it.
+
+Uses the mode of your active account context.`,
+		Example: `stripe overview`,
+		RunE:    oc.runOverviewCmd,
+	}
+
+	oc.cmd.Flags().StringVar(&oc.apiBaseURL, "api-base", stripe.DefaultAPIBaseURL, "Sets the API base URL")
+	oc.cmd.Flags().MarkHidden("api-base") //nolint:errcheck
+
+	return oc
+}
+
+func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
+	profile := Config.GetProfile()
+	target, err := oc.resolveOverviewTarget(profile)
+	if err != nil {
+		return err
+	}
+
+	client, err := newOverviewGraphQLClient(cmd.Context(), graphql.Options{
+		Profile:       profile,
+		Livemode:      target.creds.Livemode(),
+		APIBaseURL:    oc.apiBaseURL,
+		StripeVersion: requests.StripePreviewVersionHeaderValue,
+	})
+	if err != nil {
+		return overviewUnavailableError(err)
+	}
+
+	resp, err := fetchIntegHlthAlerts(cmd.Context(), client)
+	if err != nil {
+		return err
+	}
+	addIntegHlthAlertDoctorDocs(cmd.Context(), client, resp.Alerts)
+	resp.Alerts = actionableIntegHlthAlerts(resp.Alerts)
+
+	renderIntegHlthAlerts(cmd.OutOrStdout(), resp.Alerts)
+	return nil
+}
+
+// overviewTarget is the account `stripe overview` reads insights for.
+type overviewTarget struct {
+	creds stripe.Credentials
+}
+
+// resolveOverviewTarget picks the credentials to read insights with: the
+// active account's.
+func (oc *overviewCmd) resolveOverviewTarget(profile *config.Profile) (overviewTarget, error) {
+	creds, err := resolveOverviewCredentials(profile)
+	if err != nil {
+		return overviewTarget{}, err
+	}
+	if creds.OAKContext == "" {
+		return overviewTarget{}, errorcategory.New(errorcategory.Auth, overviewRequiresLoginMessage)
+	}
+	return overviewTarget{creds: creds}, nil
+}
+
+func activeOverviewCredentials(profile *config.Profile) (stripe.Credentials, error) {
+	return profile.ResolveCredentialsForAnyMode(false)
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func overviewUnavailableError(err error) error {
+	log.Debugf("stripe overview: %v", err)
+	return errorcategory.New(errorcategory.API, overviewUnavailableMessage)
+}
+
+func overviewGraphQLError(err error) error {
+	var httpErr *genqlient.HTTPError
+	if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusUnauthorized {
+		log.Debugf("stripe overview: %v", err)
+		return errorcategory.New(errorcategory.Auth, overviewCredentialsRejectedMessage)
+	}
+
+	return overviewUnavailableError(err)
+}
+
+func renderIntegHlthAlerts(w io.Writer, alerts []integHlthAlert) {
+	if len(alerts) == 0 {
+		fmt.Fprintln(w, "There are no recommended actions for your integration right now.")
+		return
+	}
+
+	header := fmt.Sprintf("We recommend these %d actions to keep your integration healthy:", len(alerts))
+	if len(alerts) == 1 {
+		header = "We recommend this action to keep your integration healthy:"
+	}
+	fmt.Fprintln(w, ansi.Bold(header))
+	for i, a := range alerts {
+		fmt.Fprintf(w, "%d. %s. %s\n", i+1, integHlthAlertActionTitle(a), integHlthAlertNextStep(a))
+	}
+}
+
+func integHlthAlertActionTitle(a integHlthAlert) string {
+	insight := a.HealthInsight
+	if insight == nil || insight.RecommendedAction == nil {
+		return ""
+	}
+	return strings.TrimRight(strings.TrimSpace(insight.RecommendedAction.Title), ".")
+}
+
+func actionableIntegHlthAlerts(alerts []integHlthAlert) []integHlthAlert {
+	actionable := make([]integHlthAlert, 0, len(alerts))
+	for _, a := range alerts {
+		if integHlthAlertActionTitle(a) == "" {
+			continue
+		}
+		if _, ok := integHlthAlertDocsPath(a); !ok {
+			continue
+		}
+		actionable = append(actionable, a)
+	}
+	return actionable
+}
+
+func integHlthAlertDocsPath(a integHlthAlert) (string, bool) {
+	if a.DoctorDoc == nil {
+		return "", false
+	}
+	return stripeDocsPath(*a.DoctorDoc)
+}
+
+func integHlthAlertNextStep(a integHlthAlert) string {
+	// TODO: point to `stripe doctor <topic>` once the command exists.
+	// if a.DoctorTopic != nil && *a.DoctorTopic != "" {
+	// 	return "Run " + ansi.Bold("`stripe doctor "+*a.DoctorTopic+"`") + " and follow its steps to make this change."
+	// }
+	return "Run " + ansi.Bold("`"+integHlthAlertDocsCommand(a)+"`") + " and follow the guide to make this change."
+}
+
+func integHlthAlertDocsCommand(a integHlthAlert) string {
+	path, _ := integHlthAlertDocsPath(a)
+	return "stripe docs " + path
+}
+
+func stripeDocsPath(rawURL string) (string, bool) {
+	const docsOrigin = "https://docs.stripe.com"
+	if rawURL != docsOrigin && !strings.HasPrefix(rawURL, docsOrigin+"/") {
+		return "", false
+	}
+	path := strings.TrimPrefix(rawURL, docsOrigin)
+	if path == "" {
+		path = "/"
+	}
+	return path, true
+}
