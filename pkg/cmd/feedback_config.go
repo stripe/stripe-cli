@@ -29,7 +29,7 @@ func newFeedbackConfigCmd() *feedbackConfigCmd {
 		Short: "Retrieve feedback configuration as JSON",
 		RunE:  config.runFeedbackConfigCmd,
 	}
-	config.cmd.Flags().StringVar(&config.aiAgent, "ai_agent", "", "AI agent to retrieve configuration for (optional; defaults to the server's configuration)")
+	config.cmd.Flags().StringVar(&config.aiAgent, "ai-agent", "", "AI agent to retrieve configuration for (optional; defaults to the server's configuration)")
 	config.cmd.Flags().StringVar(&config.apiBaseURL, "api-base", stripe.DefaultAPIBaseURL, "Sets the API base URL")
 	config.cmd.Flags().MarkHidden("api-base") // #nosec G104
 

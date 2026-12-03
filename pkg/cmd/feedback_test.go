@@ -94,7 +94,7 @@ func TestFeedbackConfig(t *testing.T) {
 	}{
 		{
 			name:      "explicit agent",
-			agentArgs: []string{"--ai_agent", "claude_code"},
+			agentArgs: []string{"--ai-agent", "claude_code"},
 			wantQuery: "ai_agent=claude_code",
 		},
 		{
@@ -102,11 +102,11 @@ func TestFeedbackConfig(t *testing.T) {
 		},
 		{
 			name:      "empty agent",
-			agentArgs: []string{"--ai_agent", ""},
+			agentArgs: []string{"--ai-agent", ""},
 		},
 		{
 			name:      "arbitrary agent is preserved and encoded",
-			agentArgs: []string{"--ai_agent", " new agent/+&=? "},
+			agentArgs: []string{"--ai-agent", " new agent/+&=? "},
 			wantQuery: "ai_agent=+new+agent%2F%2B%26%3D%3F+",
 		},
 	}
