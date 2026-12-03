@@ -27,10 +27,11 @@ type PullRequest struct {
 // Status is where a release is in the release workflow.
 type Status string
 
-// The statuses a release moves through. A release starts out waiting for
-// approval, is approved or rejected, and an approved release ends up released,
-// failed or canceled.
+// The statuses a release moves through. A release starts out testing, while
+// canary tests run, then waits for approval, is approved or rejected, and an
+// approved release ends up released. It can fail or be canceled at any point.
 const (
+	StatusTesting  Status = "testing"
 	StatusWaiting  Status = "waiting"
 	StatusApproved Status = "approved"
 	StatusReleased Status = "released"
@@ -40,7 +41,7 @@ const (
 )
 
 // Statuses lists every valid Status, in the order a release moves through them.
-var Statuses = []Status{StatusWaiting, StatusApproved, StatusReleased, StatusFailed, StatusRejected, StatusCanceled}
+var Statuses = []Status{StatusTesting, StatusWaiting, StatusApproved, StatusReleased, StatusFailed, StatusRejected, StatusCanceled}
 
 // Valid reports whether s is one of Statuses.
 func (s Status) Valid() bool {
@@ -54,17 +55,20 @@ func (s Status) Valid() bool {
 
 // Release describes a release and where it is in the release workflow.
 type Release struct {
-	ServerURL    string // e.g. https://github.com
-	Repository   string // e.g. stripe/stripe-cli
-	Tag          string
-	PreviousTag  string // the latest release before this one
-	Commit       string // full sha of the commit being released
-	Actor        string
-	RunURL       string
-	TestsURL     string // optional: the Test workflow run that passed on Commit
-	Status       Status
-	Approver     string // who approved or rejected the release, if known
-	PullRequests []PullRequest
+	ServerURL   string // e.g. https://github.com
+	Repository  string // e.g. stripe/stripe-cli
+	Tag         string
+	PreviousTag string // the latest release before this one
+	Commit      string // full sha of the commit being released
+	Actor       string
+	RunURL      string
+	TestsURL    string // optional: the Test workflow run that passed on Commit
+	Status      Status
+	Approver    string // who approved or rejected the release, if known
+	// ApproverGroup is the id of the Slack user group that approves releases,
+	// e.g. S0123ABCD. If set, Reply mentions it once the release is waiting.
+	ApproverGroup string
+	PullRequests  []PullRequest
 }
 
 // ParsePullRequests extracts the pull requests from commit subjects, one per
@@ -94,6 +98,8 @@ func Headline(r Release) string {
 	}
 
 	switch r.Status {
+	case StatusTesting:
+		return fmt.Sprintf(":test_tube: Release %s is running canary tests.", name)
 	case StatusWaiting:
 		return fmt.Sprintf(":hourglass_flowing_sand: Release %s is waiting for approval.", name)
 	case StatusApproved:
@@ -109,6 +115,18 @@ func Headline(r Release) string {
 	default:
 		return fmt.Sprintf(":grey_question: Release %s is in an unknown state.", name)
 	}
+}
+
+// Reply returns the thread reply posted when r's status changes: its Headline,
+// mentioning the ApproverGroup once the release is waiting for approval. The
+// message itself is edited, and edits notify no one, so this mention is what
+// tells approvers they are needed.
+func Reply(r Release) string {
+	if r.Status == StatusWaiting && r.ApproverGroup != "" {
+		return fmt.Sprintf("%s <!subteam^%s> please review the deployment: <%s|Review deployment>",
+			Headline(r), escape(r.ApproverGroup), r.RunURL)
+	}
+	return Headline(r)
 }
 
 // Message returns the Slack mrkdwn text describing r and its status, followed

@@ -94,6 +94,7 @@ func TestHeadline(t *testing.T) {
 		approver string
 		want     string
 	}{
+		{StatusTesting, "", ":test_tube: Release *stripe/stripe-cli@v1.55.17* is running canary tests."},
 		{StatusWaiting, "", ":hourglass_flowing_sand: Release *stripe/stripe-cli@v1.55.17* is waiting for approval."},
 		{StatusApproved, "octocat", ":rocket: Release *stripe/stripe-cli@v1.55.17* was approved by `octocat` and is publishing."},
 		{StatusApproved, "", ":rocket: Release *stripe/stripe-cli@v1.55.17* was approved and is publishing."},
@@ -124,6 +125,33 @@ func TestHeadline(t *testing.T) {
 	})
 }
 
+func TestReply(t *testing.T) {
+	t.Run("mentions the approver group once the release is waiting", func(t *testing.T) {
+		r := release()
+		r.ApproverGroup = "S0123ABCD"
+
+		assert.Equal(t, Headline(r)+" <!subteam^S0123ABCD> please review the deployment: "+
+			"<https://github.com/stripe/stripe-cli/actions/runs/1|Review deployment>", Reply(r))
+	})
+
+	t.Run("is the headline without an approver group", func(t *testing.T) {
+		assert.Equal(t, Headline(release()), Reply(release()))
+	})
+
+	t.Run("mentions no one for other statuses", func(t *testing.T) {
+		for _, s := range Statuses {
+			if s == StatusWaiting {
+				continue
+			}
+			r := release()
+			r.Status = s
+			r.ApproverGroup = "S0123ABCD"
+
+			assert.Equal(t, Headline(r), Reply(r), s)
+		}
+	})
+}
+
 func TestMessageLinks(t *testing.T) {
 	const run = "<https://github.com/stripe/stripe-cli/actions/runs/1|View run> · Triggered by `vcheung-stripe`"
 
@@ -132,6 +160,7 @@ func TestMessageLinks(t *testing.T) {
 		want   string
 	}{
 		{StatusWaiting, "<https://github.com/stripe/stripe-cli/actions/runs/1|Review deployment> · Triggered by `vcheung-stripe`"},
+		{StatusTesting, run},
 		{StatusApproved, run},
 		{StatusReleased, "<https://github.com/stripe/stripe-cli/releases/tag/v1.55.17|Release notes> · " + run},
 		{StatusFailed, run},

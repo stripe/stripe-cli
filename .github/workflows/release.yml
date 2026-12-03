@@ -27,6 +27,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       previous: ${{ steps.version.outputs.previous }}
       tests_url: ${{ steps.tests.outputs.url }}
+      ts: ${{ steps.slack.outputs.ts }}
     steps:
       - name: Code checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -140,6 +141,21 @@ jobs:
                 --run-url "$RUN_URL" \
                 --tests-url "$TESTS_URL" \
             >> "$GITHUB_STEP_SUMMARY"
+      # Posted once the checks above pass, while canary tests run, so a release
+      # that fails before approval is still reported. Later jobs update this
+      # message as the release progresses. Slack is informational: every Slack
+      # step continues on error, so a Slack outage never holds up a release.
+      - name: Post to Slack
+        if: github.repository == 'stripe/stripe-cli'
+        id: slack
+        continue-on-error: true
+        uses: ./.github/actions/release-slack-status
+        with:
+          status: testing
+          version: ${{ steps.version.outputs.version }}
+          previous: ${{ steps.version.outputs.previous }}
+          token: ${{ secrets.SLACK_STRIPE_CLI_RELEASES_BOT_TOKEN }}
+          channel: ${{ vars.SLACK_STRIPE_CLI_RELEASES_CHANNEL_ID }}
 
   canary-tests:
     uses: ./.github/workflows/canary-test.yml
@@ -150,52 +166,41 @@ jobs:
     secrets:
       STRIPE_TEST_API_KEY: ${{ secrets.STRIPE_TEST_API_KEY }}
 
-  # Posts the release's Slack message, which later jobs keep up to date. It
-  # runs as soon as canary tests pass, and the publishing jobs below wait for it
-  # so they can read the message's ts. They all share the same `needs`, so they
-  # still start waiting for approval at the same moment, and a release still
-  # needs one approval.
-  #
-  # Slack is informational: every step that can fail continues on error, so a
-  # Slack outage or a missing secret never holds up the release.
+  # The build jobs below are gated on the `release` environment, so once canary
+  # tests pass they sit waiting for a reviewer. This job shares their `needs`
+  # but has no environment, so it runs at the moment they start waiting, and
+  # mentions the approvers in the Slack thread.
   notify-approval-needed:
     needs: [prepare, canary-tests]
+    if: needs.prepare.outputs.ts != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read # reads the tag history to list the release's pull requests
-    outputs:
-      ts: ${{ steps.slack.outputs.ts }}
     steps:
       - name: Code checkout
-        if: github.repository == 'stripe/stripe-cli'
-        id: checkout
-        continue-on-error: true
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Go
-        if: steps.checkout.outcome == 'success'
-        id: go
-        continue-on-error: true
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: 1.27.3
           cache: false
       - name: Notify Slack
-        if: steps.go.outcome == 'success'
-        id: slack
-        continue-on-error: true
+        continue-on-error: true # a Slack failure should not fail a release run
         uses: ./.github/actions/release-slack-status
         with:
           status: waiting
           version: ${{ needs.prepare.outputs.version }}
           previous: ${{ needs.prepare.outputs.previous }}
+          ts: ${{ needs.prepare.outputs.ts }}
+          approver-group: ${{ vars.SLACK_STRIPE_CLI_ENG_GROUP_ID }}
           token: ${{ secrets.SLACK_STRIPE_CLI_RELEASES_BOT_TOKEN }}
           channel: ${{ vars.SLACK_STRIPE_CLI_RELEASES_CHANNEL_ID }}
 
   build-mac:
-    needs: [prepare, canary-tests, notify-approval-needed]
+    needs: [prepare, canary-tests]
     environment: release
     runs-on: macos-latest
     permissions:
@@ -249,7 +254,7 @@ jobs:
           MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
 
   build-linux:
-    needs: [prepare, canary-tests, notify-approval-needed]
+    needs: [prepare, canary-tests]
     environment: release
     runs-on: ubuntu-22.04
     permissions:
@@ -296,7 +301,7 @@ jobs:
           ARTIFACTORY_SECRET: ${{ secrets.ARTIFACTORY_SECRET }}
 
   build-windows:
-    needs: [prepare, canary-tests, notify-approval-needed]
+    needs: [prepare, canary-tests]
     environment: release
     runs-on: windows-latest
     permissions:
@@ -369,7 +374,7 @@ jobs:
     # are pending at the same moment. So this job has the same `needs` as the
     # build jobs, which puts it in the same approval, and its first step waits
     # for the builds instead of declaring them in `needs`.
-    needs: [prepare, canary-tests, notify-approval-needed]
+    needs: [prepare, canary-tests]
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -387,7 +392,7 @@ jobs:
       # This job only starts once the release is approved, so its first steps
       # report the approval. Like every Slack step, they never block the release.
       - name: Set up Go
-        if: needs.notify-approval-needed.outputs.ts != ''
+        if: needs.prepare.outputs.ts != ''
         id: go
         continue-on-error: true
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
@@ -414,7 +419,7 @@ jobs:
           status: approved
           version: ${{ needs.prepare.outputs.version }}
           previous: ${{ needs.prepare.outputs.previous }}
-          ts: ${{ needs.notify-approval-needed.outputs.ts }}
+          ts: ${{ needs.prepare.outputs.ts }}
           approver: ${{ steps.approver.outputs.approver }}
           token: ${{ secrets.SLACK_STRIPE_CLI_RELEASES_BOT_TOKEN }}
           channel: ${{ vars.SLACK_STRIPE_CLI_RELEASES_CHANNEL_ID }}
@@ -482,8 +487,9 @@ jobs:
 
   # Reports how the release ended on its Slack message, whatever happened.
   report-status:
-    needs: [prepare, notify-approval-needed, build-mac, build-linux, build-windows, publish-npm]
-    if: always() && needs.notify-approval-needed.outputs.ts != ''
+    # notify-approval-needed is only here so this runs after it.
+    needs: [prepare, canary-tests, notify-approval-needed, build-mac, build-linux, build-windows, publish-npm]
+    if: always() && needs.prepare.outputs.ts != ''
     runs-on: ubuntu-latest
     permissions:
       actions: read # reads who approved or rejected the release
@@ -506,6 +512,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RESULTS: >-
+            ${{ needs.canary-tests.result }}
             ${{ needs.build-mac.result }}
             ${{ needs.build-linux.result }}
             ${{ needs.build-windows.result }}
@@ -541,7 +548,7 @@ jobs:
           status: ${{ steps.outcome.outputs.status }}
           version: ${{ needs.prepare.outputs.version }}
           previous: ${{ needs.prepare.outputs.previous }}
-          ts: ${{ needs.notify-approval-needed.outputs.ts }}
+          ts: ${{ needs.prepare.outputs.ts }}
           approver: ${{ steps.outcome.outputs.approver }}
           token: ${{ secrets.SLACK_STRIPE_CLI_RELEASES_BOT_TOKEN }}
           channel: ${{ vars.SLACK_STRIPE_CLI_RELEASES_CHANNEL_ID }}
