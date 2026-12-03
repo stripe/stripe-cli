@@ -25,6 +25,12 @@ inputs:
     description: Who approved or rejected the release, if known.
     required: false
     default: ""
+  approver-group:
+    description: >-
+      The id of the Slack user group that approves releases. When set, the
+      thread reply for the waiting status mentions it.
+    required: false
+    default: ""
   token:
     description: A Slack bot token with the chat:write scope.
     required: true
@@ -46,6 +52,7 @@ runs:
       env:
         ACTOR: ${{ github.actor }}
         APPROVER: ${{ inputs.approver }}
+        APPROVER_GROUP: ${{ inputs.approver-group }}
         CHANNEL: ${{ inputs.channel }}
         PREVIOUS: ${{ inputs.previous }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -75,7 +82,8 @@ runs:
                 --actor "$ACTOR" \
                 --run-url "$RUN_URL" \
                 --status "$STATUS" \
-                --approver "$APPROVER"
+                --approver "$APPROVER" \
+                --approver-group "$APPROVER_GROUP"
         }
 
         # Calls a Slack Web API method and prints the response. Slack reports
@@ -109,7 +117,7 @@ runs:
         message="$(payload slack | jq -c --arg channel "$CHANNEL" --arg ts "$TS" \
           '. + {channel: $channel, ts: $ts}')"
         slack chat.update "$message" > /dev/null
-        reply="$(payload slack-headline | jq -c --arg channel "$CHANNEL" --arg ts "$TS" \
+        reply="$(payload slack-reply | jq -c --arg channel "$CHANNEL" --arg ts "$TS" \
           '. + {channel: $channel, thread_ts: $ts}')"
         slack chat.postMessage "$reply" > /dev/null
         echo "Updated message $TS to $STATUS"

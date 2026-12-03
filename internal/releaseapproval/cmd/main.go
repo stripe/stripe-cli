@@ -4,8 +4,8 @@
 // The release workflow feeds it the first-parent commit subjects between the
 // previous release and the commit being released. With --format=slack (the
 // default) it writes a Slack message payload, {"text": ...}, for
-// chat.postMessage or chat.update; with --format=slack-headline it writes the
-// one-line payload posted as a thread reply when the status changes; with
+// chat.postMessage or chat.update; with --format=slack-reply it writes the
+// payload posted as a thread reply when the status changes; with
 // --format=markdown it writes the summary shown on the workflow run page.
 package main
 
@@ -34,7 +34,8 @@ func main() {
 	flag.StringVar(&r.TestsURL, "tests-url", "", "url of the Test workflow run that passed (optional)")
 	flag.StringVar(&status, "status", string(releaseapproval.StatusWaiting), "status of the release, one of "+statuses())
 	flag.StringVar(&r.Approver, "approver", "", "who approved or rejected the release, if known")
-	flag.StringVar(&format, "format", "slack", "output format: slack, slack-headline or markdown")
+	flag.StringVar(&r.ApproverGroup, "approver-group", "", "id of the Slack user group to mention once the release is waiting for approval (optional)")
+	flag.StringVar(&format, "format", "slack", "output format: slack, slack-reply or markdown")
 	flag.Parse()
 
 	r.Status = releaseapproval.Status(status)
@@ -68,10 +69,10 @@ func main() {
 		return
 	case "slack":
 		text = releaseapproval.Message(r)
-	case "slack-headline":
-		text = releaseapproval.Headline(r)
+	case "slack-reply":
+		text = releaseapproval.Reply(r)
 	default:
-		failf("unknown --format %q, expected slack, slack-headline or markdown", format)
+		failf("unknown --format %q, expected slack, slack-reply or markdown", format)
 	}
 
 	enc := json.NewEncoder(os.Stdout)
