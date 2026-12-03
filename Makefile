@@ -111,28 +111,21 @@ todo:
 
 # Releases a new version
 release:
-# This does not release anything from your local machine but creates a tag
-# for our CI to handle it
-
-	git pull origin master
-
-# Makefile's execute each line in its own subshell so variables don't
-# persist. Instead, grab the version and run the `tag` command in the same
-# subprocess by escaping the newline
-	@current=$$(git tag --sort=-version:refname | head -1); \
-	read -p "Enter new version (of the format vN.N.N) [current latest: $$current]: " version; \
-	case "$$version" in \
-	  v*) ;; \
-	  *) echo "Error: version must start with 'v'" && exit 1 ;; \
+# Starts the release workflow for master's latest commit. Nothing is built or
+# tagged from your local machine. You can also start it from
+# https://github.com/stripe/stripe-cli/actions/workflows/release.yml
+	@latest=$$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$$' | sort -V | tail -1); \
+	read -p "Enter patch, minor, major, or an exact version (vN.N.N) [latest: $$latest, default: patch]: " choice; \
+	case "$${choice:-patch}" in \
+	  patch|minor|major) bump="$${choice:-patch}"; version="" ;; \
+	  v*) bump=patch; version="$$choice" ;; \
+	  *) echo "Error: expected patch, minor, major, or a version starting with 'v'" && exit 1 ;; \
 	esac; \
-	git tag $$version && \
-	git push origin refs/tags/$$version && \
+	GH_HOST=github.com gh workflow run release.yml --repo stripe/stripe-cli --ref master \
+	  -f bump="$$bump" -f version="$$version" && \
 	echo "" && \
-	echo "Tag $$version pushed. Next steps:" && \
-	echo "" && \
-	echo "  1. Request approval to run the release workflow in #stripe-cli on Slack." && \
-	echo "  2. Monitor the release at:" && \
-	echo "       https://github.com/stripe/stripe-cli/actions/workflows/release.yml"
+	echo "Started. The release waits for approval in the release environment:" && \
+	echo "  https://github.com/stripe/stripe-cli/actions/workflows/release.yml"
 .PHONY: release
 
 clean:

@@ -1,9 +1,35 @@
 name: release
 
+# Run from the Actions tab (or `make release`) to release master's latest
+# commit. Nothing is tagged until the release is published: the build jobs tag
+# the commit only inside their own runners, and GitHub creates the real tag when
+# the first of them creates the GitHub release. A run that fails or is rejected
+# before then leaves nothing behind.
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Part of the latest version to increment
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+      version:
+        description: Exact version to release instead, e.g. v1.56.0 (optional)
+        type: string
+        required: false
+
+# The run page and the Actions list show this title. It can only use the inputs,
+# so a bump shows as e.g. "(patch)"; the prepare job's summary on the run page
+# and the Slack message give the exact version.
+run-name: Release ${{ inputs.version || format('({0})', inputs.bump) }} requested by @${{ github.actor }}
+
+# Two releases started at once could choose the same version.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 # No workflow-wide permissions: each job below opts in to only what it needs.
 # `contents: write` is limited to the three GoReleaser jobs that publish the
@@ -19,6 +45,9 @@ jobs:
   # it is safe to release, and summarizes it on the run page for approvers. If
   # any check fails, nothing waits for approval and nothing is published.
   prepare:
+    # Refuse runs started on a branch, whose copy of this workflow could have
+    # been changed. The `release` environment also only deploys from master.
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       actions: read # checks the Test workflow passed on the commit being released
@@ -39,51 +68,56 @@ jobs:
       - name: Choose version
         id: version
         env:
-          VERSION: ${{ github.ref_name }}
+          BUMP: ${{ inputs.bump }}
+          REQUESTED_VERSION: ${{ inputs.version }}
         shell: bash
         run: |
           set -euo pipefail
 
-          if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Release tags must look like vN.N.N, got: $VERSION"
-            exit 1
-          fi
-
-          # Only master is released, and the tag on it is what gets built.
-          git fetch --quiet --no-tags origin +refs/heads/master:refs/remotes/origin/master
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
-            echo "::error::$VERSION tags $GITHUB_SHA, which is not on master"
-            exit 1
-          fi
-
-          # The previous release is the newest other vN.N.N tag. The new one must
-          # be newer and build on it, so the pull requests listed for approval
-          # are exactly the ones being released.
+          # The previous release is the newest vN.N.N tag.
           previous="$(
             git tag --list 'v*' \
               | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } \
-              | { grep -vxF "$VERSION" || true; } \
               | sort -V \
               | tail -1
           )"
           if [ -z "$previous" ]; then
-            echo "::error::Could not find a release before $VERSION"
-            exit 1
-          fi
-          if [ "$(printf '%s\n%s\n' "$previous" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
-            echo "::error::$VERSION must be newer than the latest release, $previous"
-            exit 1
-          fi
-          if ! git merge-base --is-ancestor "$previous" "$GITHUB_SHA"; then
-            echo "::error::$VERSION must build on the latest release, $previous, but $GITHUB_SHA does not include it"
+            echo "::error::Could not find an existing vN.N.N release"
             exit 1
           fi
 
-          echo "Releasing $VERSION; previous release: $previous"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ -n "$REQUESTED_VERSION" ]; then
+            version="$REQUESTED_VERSION"
+          else
+            IFS=. read -r major minor patch <<< "${previous#v}"
+            case "$BUMP" in
+              major) version="v$((major + 1)).0.0" ;;
+              minor) version="v$major.$((minor + 1)).0" ;;
+              patch) version="v$major.$minor.$((patch + 1))" ;;
+              *) echo "::error::Unknown bump: $BUMP"; exit 1 ;;
+            esac
+          fi
+
+          if ! [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Versions must look like vN.N.N, got: $version"
+            exit 1
+          fi
+          # Being newer than the latest release also means the tag is free.
+          if [ "$version" = "$previous" ] || [ "$(printf '%s\n%s\n' "$previous" "$version" | sort -V | tail -1)" != "$version" ]; then
+            echo "::error::$version must be newer than the latest release, $previous"
+            exit 1
+          fi
+          # So the pull requests listed for approval are exactly the ones being
+          # released.
+          if ! git merge-base --is-ancestor "$previous" "$GITHUB_SHA"; then
+            echo "::error::$GITHUB_SHA does not include the latest release, $previous"
+            exit 1
+          fi
+
+          echo "Releasing $version; previous release: $previous"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
-      # Pushing the tag starts its own Test run, which is still going now, so
-      # look for the run from when the commit was pushed to master.
+      # Only master's own run counts, not a merge queue or pull request run.
       - name: Check tests passed on master
         id: tests
         env:
@@ -230,10 +264,31 @@ jobs:
           go-version: 1.27.3
           # Never restore a cache into a job that publishes release artifacts.
           cache: false
+      # GoReleaser releases the tag on HEAD. Tag the commit only in this runner:
+      # the tag reaches GitHub when GoReleaser creates the release, at
+      # target_commitish. A re-run after that fetches the real tag, which must
+      # point at the same commit.
+      - name: Tag the commit locally
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if existing="$(git rev-parse -q --verify "refs/tags/$VERSION^{commit}")"; then
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::$VERSION already tags $existing, not $GITHUB_SHA"
+              exit 1
+            fi
+            echo "$VERSION already tags $GITHUB_SHA"
+          else
+            git tag "$VERSION" "$GITHUB_SHA"
+          fi
       - name: Generate release notes
         uses: ./.github/actions/generate-release-notes
         with:
           tag: ${{ needs.prepare.outputs.version }}
+          previous-tag: ${{ needs.prepare.outputs.previous }}
+          target: ${{ github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
@@ -284,10 +339,31 @@ jobs:
           go-version: 1.27.3
           # Never restore a cache into a job that publishes release artifacts.
           cache: false
+      # GoReleaser releases the tag on HEAD. Tag the commit only in this runner:
+      # the tag reaches GitHub when GoReleaser creates the release, at
+      # target_commitish. A re-run after that fetches the real tag, which must
+      # point at the same commit.
+      - name: Tag the commit locally
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if existing="$(git rev-parse -q --verify "refs/tags/$VERSION^{commit}")"; then
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::$VERSION already tags $existing, not $GITHUB_SHA"
+              exit 1
+            fi
+            echo "$VERSION already tags $GITHUB_SHA"
+          else
+            git tag "$VERSION" "$GITHUB_SHA"
+          fi
       - name: Generate release notes
         uses: ./.github/actions/generate-release-notes
         with:
           tag: ${{ needs.prepare.outputs.version }}
+          previous-tag: ${{ needs.prepare.outputs.previous }}
+          target: ${{ github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
@@ -331,10 +407,31 @@ jobs:
           go-version: 1.27.3
           # Never restore a cache into a job that publishes release artifacts.
           cache: false
+      # GoReleaser releases the tag on HEAD. Tag the commit only in this runner:
+      # the tag reaches GitHub when GoReleaser creates the release, at
+      # target_commitish. A re-run after that fetches the real tag, which must
+      # point at the same commit.
+      - name: Tag the commit locally
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if existing="$(git rev-parse -q --verify "refs/tags/$VERSION^{commit}")"; then
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::$VERSION already tags $existing, not $GITHUB_SHA"
+              exit 1
+            fi
+            echo "$VERSION already tags $GITHUB_SHA"
+          else
+            git tag "$VERSION" "$GITHUB_SHA"
+          fi
       - name: Generate release notes
         uses: ./.github/actions/generate-release-notes
         with:
           tag: ${{ needs.prepare.outputs.version }}
+          previous-tag: ${{ needs.prepare.outputs.previous }}
+          target: ${{ github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3

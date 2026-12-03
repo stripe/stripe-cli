@@ -6,7 +6,17 @@ description: >-
 
 inputs:
   tag:
-    description: The tag being released.
+    description: >-
+      The version being released. The tag need not exist yet: the release
+      workflow generates the notes before GitHub creates the tag.
+    required: true
+  previous-tag:
+    description: >-
+      The latest release before this one, so the notes cover exactly the
+      changes since then.
+    required: true
+  target:
+    description: The full sha of the commit being released.
     required: true
   token:
     description: >-
@@ -23,6 +33,8 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         REPO: ${{ github.repository }}
         TAG: ${{ inputs.tag }}
+        PREVIOUS_TAG: ${{ inputs.previous-tag }}
+        TARGET: ${{ inputs.target }}
       # GitHub builds the notes from the categories in .github/release.yml, then
       # tidy-release-notes strips the boilerplate GitHub gives us no way to turn
       # off. Both halves fail loudly: an api error trips pipefail, and empty
@@ -30,6 +42,9 @@ runs:
       run: |
         set -euo pipefail
         gh api --method POST "repos/$REPO/releases/generate-notes" \
-          -f tag_name="$TAG" --jq .body \
+          -f tag_name="$TAG" \
+          -f target_commitish="$TARGET" \
+          -f previous_tag_name="$PREVIOUS_TAG" \
+          --jq .body \
           | go run ./internal/releasenotes/cmd > release-notes.md
         cat release-notes.md
