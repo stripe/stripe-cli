@@ -343,7 +343,7 @@ func (rb *Base) MakeRequestWithClient(ctx context.Context, client stripe.Request
 	if apiGeneration == stripe.V2Request {
 		data, err = BuildDataForV2Request(rb.Method, path, params.data, additionalParams)
 	} else {
-		data, err = buildDataForV1Request(rb.Method, parsedBaseURL.Path, path, params, additionalParams, make(map[string]gjson.Result))
+		data, err = BuildDataForV1Request(rb.Method, parsedBaseURL.Path, params, additionalParams, make(map[string]gjson.Result), path)
 	}
 	if err != nil {
 		return []byte{}, err
@@ -770,15 +770,10 @@ func (rb *Base) Confirm() (bool, error) {
 	return rb.confirmCommand()
 }
 
-// BuildDataForV1Request transforms the v2 post data into v1 post request param shape
-func BuildDataForV1Request(method, apiBaseURL string, requestParams *RequestParameters, additionalParams map[string]interface{}, queryRespMap map[string]gjson.Result) (string, error) {
-	return buildDataForV1Request(method, apiBaseURL, "", requestParams, additionalParams, queryRespMap)
-}
-
-// buildDataForV1Request builds the encoded v1 request parameters. For GET
-// requests, parameters embedded in the endpoint's query string are included as
-// defaults that explicit parameters override.
-func buildDataForV1Request(method, apiBaseURL, endpoint string, requestParams *RequestParameters, additionalParams map[string]interface{}, queryRespMap map[string]gjson.Result) (string, error) {
+// BuildDataForV1Request transforms the v2 post data into v1 post request param shape.
+// For GET requests, parameters embedded in the endpoint's query string are
+// included as defaults that explicit parameters override.
+func BuildDataForV1Request(method, apiBaseURL string, requestParams *RequestParameters, additionalParams map[string]interface{}, queryRespMap map[string]gjson.Result, endpoint string) (string, error) {
 	req := Base{
 		Method:         strings.ToUpper(method),
 		SuppressOutput: true,
