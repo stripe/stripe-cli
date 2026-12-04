@@ -244,7 +244,7 @@ func overviewUnavailableError() error {
 
 // errOverviewNotAvailable means the integration health alerts API isn't
 // available for the account, which gates the command's rollout.
-var errOverviewNotAvailable = errors.New("`stripe overview` isn't available for this account")
+var errOverviewNotAvailable = errorcategory.New(errorcategory.UserInput, "`stripe overview` isn't available for this account")
 
 func overviewGraphQLError(err error) error {
 	if isGraphQLNotFound(err) {
