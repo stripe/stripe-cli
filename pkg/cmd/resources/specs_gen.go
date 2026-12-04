@@ -47493,6 +47493,26 @@ var V2CoreEventsList = resource.OperationSpec{
 	Path:   "/v2/core/events",
 	Method: "GET",
 	Params: map[string]*resource.ParamSpec{
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for events created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for events created at or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for events created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for events created at or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "The page size",
@@ -47710,6 +47730,26 @@ var V2MoneyManagementAdjustmentsList = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "Filter for Adjustments linked to a specific flow object",
 		},
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for Adjustments created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for Adjustments created on or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for Adjustments created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for Adjustments created on or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "The page limit",
@@ -47916,6 +47956,26 @@ var V2MoneyManagementInboundTransfersList = resource.OperationSpec{
 	Path:   "/v2/money_management/inbound_transfers",
 	Method: "GET",
 	Params: map[string]*resource.ParamSpec{
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "The page limit",
@@ -48024,6 +48084,26 @@ var V2MoneyManagementOutboundPaymentsList = resource.OperationSpec{
 	Path:   "/v2/money_management/outbound_payments",
 	Method: "GET",
 	Params: map[string]*resource.ParamSpec{
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "The maximum number of results to return",
@@ -48416,6 +48496,14 @@ var V2MoneyManagementPayoutMethodsList = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "The requested page",
 		},
+		"usage_status.payments": {
+			Type:             "array",
+			ShortDescription: "List of payments status to filter by",
+		},
+		"usage_status.transfers": {
+			Type:             "array",
+			ShortDescription: "List of transfers status to filter by",
+		},
 	},
 }
 
@@ -48436,6 +48524,26 @@ var V2MoneyManagementReceivedCreditsList = resource.OperationSpec{
 	Path:   "/v2/money_management/received_credits",
 	Method: "GET",
 	Params: map[string]*resource.ParamSpec{
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "The page limit",
@@ -48515,6 +48623,26 @@ var V2MoneyManagementTransactionEntrysList = resource.OperationSpec{
 	Path:   "/v2/money_management/transaction_entries",
 	Method: "GET",
 	Params: map[string]*resource.ParamSpec{
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created at or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created at or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "The page limit",
@@ -48541,6 +48669,26 @@ var V2MoneyManagementTransactionsList = resource.OperationSpec{
 	Path:   "/v2/money_management/transactions",
 	Method: "GET",
 	Params: map[string]*resource.ParamSpec{
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created at or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created at or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"financial_account": {
 			Type:             "string",
 			ShortDescription: "Filter for Transactions belonging to a specific FinancialAccount",
@@ -48831,6 +48979,26 @@ var V2PreviewBillingCadencesCreate = resource.OperationSpec{
 			ShortDescription: "The ID of the Billing Profile object which determines how a bill is paid",
 			Required:         true,
 		},
+		"settings.bill.id": {
+			Type:             "string",
+			ShortDescription: "The ID of the referenced settings object",
+			Hidden:           true,
+		},
+		"settings.bill.version": {
+			Type:             "string",
+			ShortDescription: "An optional field to specify the version of the Settings to use",
+			Hidden:           true,
+		},
+		"settings.collection.id": {
+			Type:             "string",
+			ShortDescription: "The ID of the referenced settings object",
+			Hidden:           true,
+		},
+		"settings.collection.version": {
+			Type:             "string",
+			ShortDescription: "An optional field to specify the version of the Settings to use",
+			Hidden:           true,
+		},
 	},
 }
 
@@ -48855,6 +49023,17 @@ var V2PreviewBillingCadencesList = resource.OperationSpec{
 		"page": {
 			Type:             "string",
 			ShortDescription: "Opaque page token",
+		},
+		"payer.customer": {
+			Type:             "string",
+			ShortDescription: "The ID of the Customer object",
+		},
+		"payer.type": {
+			Type:             "string",
+			ShortDescription: "A string identifying the type of the payer",
+			Enum: []resource.EnumSpec{
+				{Value: "customer"},
+			},
 		},
 		"test_clock": {
 			Type:             "string",
@@ -48885,6 +49064,31 @@ var V2PreviewBillingCadencesUpdate = resource.OperationSpec{
 		"lookup_key": {
 			Type:             "string",
 			ShortDescription: "A lookup key used to retrieve cadences dynamically from a static string",
+		},
+		"payer.billing_profile": {
+			Type:             "string",
+			ShortDescription: "The ID of the Billing Profile object which determines how a bill is paid",
+			Hidden:           true,
+		},
+		"settings.bill.id": {
+			Type:             "string",
+			ShortDescription: "The ID of the referenced settings object",
+			Hidden:           true,
+		},
+		"settings.bill.version": {
+			Type:             "string",
+			ShortDescription: "An optional field to specify the version of Settings to use",
+			Hidden:           true,
+		},
+		"settings.collection.id": {
+			Type:             "string",
+			ShortDescription: "The ID of the referenced settings object",
+			Hidden:           true,
+		},
+		"settings.collection.version": {
+			Type:             "string",
+			ShortDescription: "An optional field to specify the version of Settings to use",
+			Hidden:           true,
 		},
 	},
 }
@@ -53569,6 +53773,26 @@ var V2PreviewCoreApprovalRequestsList = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "Filter by action type (e.g. \"refund.create\", \"payment_intent.create\", \"payout.create\")",
 		},
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "Maximum number of results to return",
@@ -53829,6 +54053,26 @@ var V2PreviewCoreEventsList = resource.OperationSpec{
 	Method:    "GET",
 	IsPreview: true,
 	Params: map[string]*resource.ParamSpec{
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for events created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for events created at or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for events created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for events created at or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "The page size",
@@ -53879,6 +54123,25 @@ var V2PreviewCoreVaultsGbBankAccountsCreate = resource.OperationSpec{
 				{Value: "checking"},
 				{Value: "savings"},
 			},
+		},
+		"confirmation_of_payee.business_type": {
+			Type:             "string",
+			ShortDescription: "The business type to be checked against",
+			Hidden:           true,
+			Enum: []resource.EnumSpec{
+				{Value: "business"},
+				{Value: "personal"},
+			},
+		},
+		"confirmation_of_payee.initiate": {
+			Type:             "boolean",
+			ShortDescription: "User specifies whether Confirmation of Payee is automatically initiated when creating the bank account",
+			Hidden:           true,
+		},
+		"confirmation_of_payee.name": {
+			Type:             "string",
+			ShortDescription: "The name to be checked against",
+			Hidden:           true,
 		},
 		"currency": {
 			Type:             "string",
@@ -54374,6 +54637,26 @@ var V2PreviewMoneyManagementAdjustmentsList = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "Filter for Adjustments linked to a specific flow object",
 		},
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for Adjustments created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for Adjustments created on or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for Adjustments created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for Adjustments created on or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "The page limit",
@@ -54640,6 +54923,26 @@ var V2PreviewMoneyManagementInboundTransfersList = resource.OperationSpec{
 	Method:    "GET",
 	IsPreview: true,
 	Params: map[string]*resource.ParamSpec{
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "The page limit",
@@ -54781,6 +55084,19 @@ var V2PreviewMoneyManagementOutboundPaymentsCreate = resource.OperationSpec{
 			ShortDescription: "The FinancialAccount that funds were pulled from",
 			Required:         true,
 		},
+		"outbound_payment_quote": {
+			Type:             "string",
+			ShortDescription: "The quote for this OutboundPayment",
+			Hidden:           true,
+		},
+		"purpose": {
+			Type:             "string",
+			ShortDescription: "The purpose of the OutboundPayment",
+			Hidden:           true,
+			Enum: []resource.EnumSpec{
+				{Value: "payroll"},
+			},
+		},
 		"recipient_notification.setting": {
 			Type:             "string",
 			ShortDescription: "Closed Enum",
@@ -54838,6 +55154,26 @@ var V2PreviewMoneyManagementOutboundPaymentsList = resource.OperationSpec{
 	Method:    "GET",
 	IsPreview: true,
 	Params: map[string]*resource.ParamSpec{
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "The maximum number of results to return",
@@ -55430,6 +55766,14 @@ var V2PreviewMoneyManagementPayoutMethodsList = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "The requested page",
 		},
+		"usage_status.payments": {
+			Type:             "array",
+			ShortDescription: "List of payments status to filter by",
+		},
+		"usage_status.transfers": {
+			Type:             "array",
+			ShortDescription: "List of transfers status to filter by",
+		},
 	},
 }
 
@@ -55453,6 +55797,26 @@ var V2PreviewMoneyManagementReceivedCreditsList = resource.OperationSpec{
 	Method:    "GET",
 	IsPreview: true,
 	Params: map[string]*resource.ParamSpec{
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created on or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "The page limit",
@@ -55562,6 +55926,26 @@ var V2PreviewMoneyManagementTransactionEntrysList = resource.OperationSpec{
 	Method:    "GET",
 	IsPreview: true,
 	Params: map[string]*resource.ParamSpec{
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created at or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created at or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "The page limit",
@@ -55590,6 +55974,26 @@ var V2PreviewMoneyManagementTransactionsList = resource.OperationSpec{
 	Method:    "GET",
 	IsPreview: true,
 	Params: map[string]*resource.ParamSpec{
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created at or after the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created before the specified timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Filter for objects created at or before the specified timestamp",
+			Format:           "date-time",
+		},
 		"financial_account": {
 			Type:             "string",
 			ShortDescription: "Filter for Transactions belonging to a specific FinancialAccount",
@@ -55933,6 +56337,14 @@ var V2PreviewSignalsAccountSignalsList = resource.OperationSpec{
 	Method:    "GET",
 	IsPreview: true,
 	Params: map[string]*resource.ParamSpec{
+		"account_details.account": {
+			Type:             "string",
+			ShortDescription: "The v2 account ID of the account",
+		},
+		"account_details.customer": {
+			Type:             "string",
+			ShortDescription: "The v1 customer ID of the account, for users not yet migrated to v2/accounts",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "Maximum number of results to return per page",

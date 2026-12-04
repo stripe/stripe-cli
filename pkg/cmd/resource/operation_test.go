@@ -815,6 +815,27 @@ func TestNewOperationCmd_WithServerURL(t *testing.T) {
 	require.Equal(t, serverURL, flag.DefValue)
 }
 
+func TestHiddenParams(t *testing.T) {
+	opSpec := &OperationSpec{
+		Name: "create", Path: "/v2/money_management/outbound_payments", Method: http.MethodPost,
+		Params: map[string]*ParamSpec{
+			"amount.value":           {Type: "integer", Required: true},
+			"outbound_payment_quote": {Type: "string", Required: true, Hidden: true},
+		},
+	}
+	parent := &cobra.Command{Use: "outbound_payments", Annotations: make(map[string]string)}
+	oc := NewOperationCmd(parent, opSpec, &config.Config{})
+
+	// Accepted, but left out of help and examples.
+	require.NoError(t, oc.Cmd.ParseFlags([]string{"--outbound-payment-quote=obpq_123"}))
+	require.True(t, oc.Cmd.Flags().Lookup("outbound-payment-quote").Hidden)
+	require.NotContains(t, buildExamples("stripe v2 money_management outbound_payments create", opSpec), "outbound-payment-quote")
+
+	params := make(map[string]interface{})
+	oc.addStringRequestParams(params)
+	require.Equal(t, map[string]interface{}{"outbound_payment_quote": "obpq_123"}, params)
+}
+
 func TestBuildExamples_RequiredAndMostCommon(t *testing.T) {
 	opSpec := &OperationSpec{
 		Name:   "create",

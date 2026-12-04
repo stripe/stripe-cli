@@ -31,6 +31,10 @@ type ParamSpec struct {
 	// Depth 2+ params are never marked.
 	MostCommon bool
 
+	// Hidden is true for params the API documents only to gated users
+	// (x-stripeNotPublic). Their flags are accepted but left out of help.
+	Hidden bool
+
 	Format string // e.g. "date-time", "unix-time"
 	Enum   []EnumSpec
 }

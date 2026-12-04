@@ -206,6 +206,9 @@ func NewOperationCmd(parentCmd *cobra.Command, opSpec *OperationSpec, cfg *confi
 		if paramSpec.MostCommon {
 			cmd.Flags().SetAnnotation(flagName, "mostcommon", []string{"true"})
 		}
+		if paramSpec.Hidden {
+			cmd.Flags().MarkHidden(flagName) //nolint:errcheck
+		}
 		if paramSpec.Format != "" {
 			cmd.Flags().SetAnnotation(flagName, "format", []string{paramSpec.Format})
 		}
@@ -283,7 +286,7 @@ func exampleValue(ps *ParamSpec) string {
 func buildExamples(cmdPath string, opSpec *OperationSpec) string {
 	var reqFields []string
 	for name, p := range opSpec.Params {
-		if p.Required {
+		if p.Required && !p.Hidden {
 			reqFields = append(reqFields, name)
 		}
 	}
@@ -298,7 +301,7 @@ func buildExamples(cmdPath string, opSpec *OperationSpec) string {
 	// depth-1 sub-fields are excluded — examples should show scalar params only.
 	var candidates []string
 	for name, p := range opSpec.Params {
-		if p.MostCommon && !strings.Contains(name, ".") && p.Type != "clearable_object" {
+		if p.MostCommon && !p.Hidden && !strings.Contains(name, ".") && p.Type != "clearable_object" {
 			candidates = append(candidates, name)
 		}
 	}

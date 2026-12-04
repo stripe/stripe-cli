@@ -213,7 +213,7 @@ func TestMakeRequest_GetV2(t *testing.T) {
 		require.Equal(t, "Bearer sk_test_1234", r.Header.Get("Authorization"))
 		require.NotEmpty(t, r.UserAgent())
 		require.NotEmpty(t, r.Header.Get("X-Stripe-Client-User-Agent"))
-		require.Equal(t, "limit=10&types=v2.core.event_destination.ping&types=v1.billing.meter.no_meter_found", r.URL.RawQuery)
+		require.Equal(t, "created%5Bgte%5D=2026-01-01T00%3A00%3A00Z&limit=10&types=v2.core.event_destination.ping&types=v1.billing.meter.no_meter_found", r.URL.RawQuery)
 		require.Equal(t, "", string(reqBody))
 	}))
 	defer ts.Close()
@@ -223,6 +223,7 @@ func TestMakeRequest_GetV2(t *testing.T) {
 
 	params := &RequestParameters{
 		data: []string{`{
+			"created": {"gte": "2026-01-01T00:00:00Z"},
 			"limit": 10,
 			"types": [
 				"v2.core.event_destination.ping",

@@ -68,7 +68,7 @@ func WrappedRequestParamsFlagUsages(cmd *cobra.Command) string {
 	hasAnnotations := false
 
 	cmd.LocalFlags().VisitAll(func(flag *pflag.Flag) {
-		if _, ok := flag.Annotations["request"]; !ok {
+		if _, ok := flag.Annotations["request"]; !ok || flag.Hidden {
 			return
 		}
 		allFlags = append(allFlags, flag)

@@ -31,6 +31,9 @@ var {{ .VarName }} = resource.OperationSpec{
 		{{- if $ps.MostCommon }}
 			MostCommon: true,
 		{{- end }}
+		{{- if $ps.Hidden }}
+			Hidden: true,
+		{{- end }}
 		{{- if $ps.Format }}
 			Format: {{ $ps.Format | quote }},
 		{{- end }}
