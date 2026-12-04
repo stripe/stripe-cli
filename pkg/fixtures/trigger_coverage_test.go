@@ -79,17 +79,66 @@ func triggerCoverageReport(api *spec.Spec, catalog string, registered map[string
 	fmt.Fprintf(&out, "Catalog: %s\nAPI version: %s\n", catalog, api.Info.Version)
 	out.WriteString("Scope: GA snapshot and thin events; preview and '*' excluded; exact registered names including aliases.\n")
 	out.WriteString("Support means a registered trigger name, not verified event delivery.\n")
+	out.WriteString("Candidates are reviewed fixture/API workflow hypotheses, not verified delivery or ready-to-run fixtures.\n")
+	out.WriteString("Confidence: medium for documented thin transitions; low for paired snapshot hypotheses, which need independent emission checks.\n")
+	out.WriteString("Thin names are reviewed explicitly; snapshot fixtures do not establish thin or granular event delivery.\n")
+	fmt.Fprintf(&out, "Unknown reason: %s\n", unknownTriggerWorkflow)
+	used := make(map[string]*triggerWorkflow)
 	for _, group := range []struct {
 		name   string
 		events map[string]struct{}
 	}{{"Snapshot", snapshot}, {"Thin", thin}} {
-		missing := missingTriggerEvents(group.events, registered)
-		fmt.Fprintf(&out, "\n%s: total=%d supported=%d missing=%d\n", group.name, len(group.events), len(group.events)-len(missing), len(missing))
-		for _, name := range missing {
-			fmt.Fprintf(&out, "  %s\n", name)
+		writeTriggerCoverageGroup(&out, api, group.name, group.events, registered, used)
+	}
+	writeTriggerWorkflowEvidence(&out, api, used)
+	return out.String(), nil
+}
+
+func writeTriggerCoverageGroup(out *strings.Builder, api *spec.Spec, group string, events map[string]struct{}, registered map[string]string, used map[string]*triggerWorkflow) {
+	missing := missingTriggerEvents(events, registered)
+	var candidates, unknown []string
+	for _, name := range missing {
+		if workflow := candidateTriggerWorkflow(api, name); workflow != nil {
+			candidates = append(candidates, fmt.Sprintf("%s [%s]", name, workflow.id))
+			used[workflow.id] = workflow
+		} else {
+			unknown = append(unknown, name)
 		}
 	}
-	return out.String(), nil
+	fmt.Fprintf(out, "\n%s: total=%d supported=%d missing=%d candidates=%d unknown=%d\n", group, len(events), len(events)-len(missing), len(missing), len(candidates), len(unknown))
+	for _, category := range []struct {
+		name   string
+		events []string
+	}{{"Candidate missing events", candidates}, {"Unknown missing events", unknown}} {
+		if len(category.events) > 0 {
+			fmt.Fprintf(out, "%s:\n", category.name)
+			for _, event := range category.events {
+				fmt.Fprintf(out, "  %s\n", event)
+			}
+		}
+	}
+}
+
+func writeTriggerWorkflowEvidence(out *strings.Builder, api *spec.Spec, used map[string]*triggerWorkflow) {
+	ids := make([]string, 0, len(used))
+	for id := range used {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		workflow := used[id]
+		fmt.Fprintf(out, "\nWorkflow [%s]: %s\n", id, workflow.workflow)
+		fmt.Fprintf(out, "  Thin event evidence: components.schemas[%s].description: %s\n", workflow.eventSchema, api.Components.Schemas[workflow.eventSchema].Description)
+		out.WriteString("  API evidence (catalog paths):")
+		for _, path := range workflow.postPaths {
+			fmt.Fprintf(out, " POST %s;", path)
+		}
+		out.WriteByte('\n')
+		if workflow.fixture != "" {
+			fmt.Fprintf(out, "  Setup pattern: pkg/fixtures/%s\n", workflow.fixture)
+		}
+		fmt.Fprintf(out, "  Prerequisites/limits: %s\n", workflow.prerequisites)
+	}
 }
 
 func missingTriggerEvents(catalog map[string]struct{}, registered map[string]string) []string {
@@ -132,12 +181,18 @@ func TestTriggerCoverageOutput(t *testing.T) {
 API version: test.ga
 Scope: GA snapshot and thin events; preview and '*' excluded; exact registered names including aliases.
 Support means a registered trigger name, not verified event delivery.
+Candidates are reviewed fixture/API workflow hypotheses, not verified delivery or ready-to-run fixtures.
+Confidence: medium for documented thin transitions; low for paired snapshot hypotheses, which need independent emission checks.
+Thin names are reviewed explicitly; snapshot fixtures do not establish thin or granular event delivery.
+Unknown reason: No reviewed event-specific workflow with its cited API evidence present; supportability is unknown, not impossible.
 
-Snapshot: total=4 supported=2 missing=2
+Snapshot: total=4 supported=2 missing=2 candidates=0 unknown=2
+Unknown missing events:
   a.missing
   z.missing
 
-Thin: total=3 supported=2 missing=1
+Thin: total=3 supported=2 missing=1 candidates=0 unknown=1
+Unknown missing events:
   v2.missing
 `
 	for range 10 {
