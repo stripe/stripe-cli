@@ -252,8 +252,14 @@ func overviewGraphQLError(err error) error {
 	}
 
 	var httpErr *genqlient.HTTPError
-	if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusUnauthorized {
-		return errorcategory.New(errorcategory.Auth, overviewCredentialsRejectedMessage)
+	if errors.As(err, &httpErr) {
+		switch httpErr.StatusCode {
+		case http.StatusUnauthorized:
+			return errorcategory.New(errorcategory.Auth, overviewCredentialsRejectedMessage)
+		// The gateway rejects accounts that aren't enabled before the alerts API can return not_found.
+		case http.StatusForbidden:
+			return errOverviewNotAvailable
+		}
 	}
 
 	return overviewUnavailableError()

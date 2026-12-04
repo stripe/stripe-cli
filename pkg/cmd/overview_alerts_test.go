@@ -40,6 +40,11 @@ const integHlthAlertsBody = `{
   }
 }`
 
+// integHlthGatewayForbiddenBody is the gateway's response when it rejects the
+// request before it reaches the alerts API, e.g. when the account isn't
+// enabled for it.
+const integHlthGatewayForbiddenBody = `{"error":{"code":"unauthorized","message":"Not authorized to complete this operation."}}`
+
 // integHlthNotFoundBody is the gateway's ListIntegHlthAlerts response when
 // the API isn't available for the account.
 const integHlthNotFoundBody = `{"data": null, "errors": [{"message": "Exception while fetching data (/v2ListIntegHlthAlerts) : The API method cannot be found.", "path": ["v2ListIntegHlthAlerts"], "extensions": {"classification": "DataFetchingException", "error": {"code": "not_found", "message": "The API method cannot be found."}}}]}`
@@ -233,7 +238,7 @@ func TestFetchIntegHlthAlerts_Unauthorized(t *testing.T) {
 }
 
 func TestFetchIntegHlthAlerts_NonOKStatusShowsFriendlyMessage(t *testing.T) {
-	for _, status := range []int{http.StatusForbidden, http.StatusInternalServerError} {
+	for _, status := range []int{http.StatusBadGateway, http.StatusInternalServerError} {
 		server := newIntegHlthGateway(t, status, `{"errors": [{"message": "gateway unavailable"}]}`, nil)
 
 		_, err := fetchIntegHlthAlerts(context.Background(), gatewayClient(server))
@@ -247,6 +252,13 @@ func TestFetchIntegHlthAlerts_NonOKStatusShowsFriendlyMessage(t *testing.T) {
 
 func TestFetchIntegHlthAlerts_NotFoundMeansNotAvailable(t *testing.T) {
 	server := newIntegHlthGateway(t, http.StatusOK, integHlthNotFoundBody, nil)
+
+	_, err := fetchIntegHlthAlerts(context.Background(), gatewayClient(server))
+	require.ErrorIs(t, err, errOverviewNotAvailable)
+}
+
+func TestFetchIntegHlthAlerts_GatewayForbiddenMeansNotAvailable(t *testing.T) {
+	server := newIntegHlthGateway(t, http.StatusForbidden, integHlthGatewayForbiddenBody, nil)
 
 	_, err := fetchIntegHlthAlerts(context.Background(), gatewayClient(server))
 	require.ErrorIs(t, err, errOverviewNotAvailable)

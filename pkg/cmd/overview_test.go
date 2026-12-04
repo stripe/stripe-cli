@@ -169,36 +169,46 @@ func stubOverviewCredentials(t *testing.T, creds stripe.Credentials) {
 	t.Cleanup(func() { resolveOverviewCredentials = orig })
 }
 
-func TestOverviewCmd_UnknownCommandWhenAlertsAPINotFound(t *testing.T) {
+func TestOverviewCmd_UnknownCommandWhenAlertsAPINotAvailable(t *testing.T) {
+	type gatewayResponse struct {
+		status int
+		body   string
+	}
+	responses := map[string]gatewayResponse{
+		"not_found":         {http.StatusOK, integHlthNotFoundBody},
+		"gateway_forbidden": {http.StatusForbidden, integHlthGatewayForbiddenBody},
+	}
 	for name, creds := range map[string]stripe.Credentials{
 		"live":    stripe.NewOAKCredentials("oak_123", "acct_live", true),
 		"sandbox": sandboxCreds,
 	} {
-		for _, format := range []string{"text", "json"} {
-			t.Run(name+"/"+format, func(t *testing.T) {
-				stubOverviewGateway(t, newIntegHlthGateway(t, http.StatusOK, integHlthNotFoundBody, nil))
-				stubOverviewDefaultAPIVersion(t, "2024-06-20")
-				stubOverviewCredentials(t, creds)
-				stubOverviewSandboxParent(t, "acct_live", true)
-				failOverviewDefaultAPIVersionLookup(t)
+		for respName, resp := range responses {
+			for _, format := range []string{"text", "json"} {
+				t.Run(name+"/"+respName+"/"+format, func(t *testing.T) {
+					stubOverviewGateway(t, newIntegHlthGateway(t, resp.status, resp.body, nil))
+					stubOverviewDefaultAPIVersion(t, "2024-06-20")
+					stubOverviewCredentials(t, creds)
+					stubOverviewSandboxParent(t, "acct_live", true)
+					failOverviewDefaultAPIVersionLookup(t)
 
-				args := []string{"overview"}
-				if format == "json" {
-					args = append(args, "--format", "json")
-				}
-				root := &cobra.Command{Use: "stripe", SilenceUsage: true, SilenceErrors: true}
-				root.AddCommand(newOverviewCmd().cmd)
-				var out bytes.Buffer
-				root.SetOut(&out)
-				root.SetArgs(args)
-				err := root.Execute()
+					args := []string{"overview"}
+					if format == "json" {
+						args = append(args, "--format", "json")
+					}
+					root := &cobra.Command{Use: "stripe", SilenceUsage: true, SilenceErrors: true}
+					root.AddCommand(newOverviewCmd().cmd)
+					var out bytes.Buffer
+					root.SetOut(&out)
+					root.SetArgs(args)
+					err := root.Execute()
 
-				require.EqualError(t, err, `unknown command "overview" for "stripe"`)
-				category, ok := errorcategory.Get(err)
-				require.True(t, ok)
-				assert.Equal(t, errorcategory.UserInput, category)
-				assert.Empty(t, out.String(), "nothing else is printed")
-			})
+					require.EqualError(t, err, `unknown command "overview" for "stripe"`)
+					category, ok := errorcategory.Get(err)
+					require.True(t, ok)
+					assert.Equal(t, errorcategory.UserInput, category)
+					assert.Empty(t, out.String(), "nothing else is printed")
+				})
+			}
 		}
 	}
 }
