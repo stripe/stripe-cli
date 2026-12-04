@@ -117,7 +117,7 @@ func gatewayClient(server *httptest.Server) genqlient.Client {
 	return genqlient.NewClient(server.URL, server.Client())
 }
 
-func TestFetchIntegHlthAlerts_QueriesAllStatusesAndConvertsAlerts(t *testing.T) {
+func TestFetchIntegHlthAlerts_QueriesOpenAlertsAndConvertsThem(t *testing.T) {
 	var recs []integHlthGraphQLRequest
 	server := newIntegHlthGateway(t, http.StatusOK, integHlthAlertsBody, &recs)
 
@@ -126,7 +126,7 @@ func TestFetchIntegHlthAlerts_QueriesAllStatusesAndConvertsAlerts(t *testing.T) 
 
 	require.Len(t, recs, 1)
 	assert.Equal(t, "ListIntegHlthAlerts", recs[0].OperationName)
-	assert.Equal(t, map[string]any{"statuses": []any{"open", "resolved"}}, recs[0].Variables)
+	assert.Equal(t, map[string]any{"statuses": []any{"open"}}, recs[0].Variables)
 
 	require.Len(t, resp.Alerts, 1)
 	alert := resp.Alerts[0]
@@ -152,6 +152,19 @@ func TestFetchIntegHlthAlerts_OnlyReturnsLegacyPaymentMethodsAlerts(t *testing.T
 
 	require.Len(t, resp.Alerts, 1)
 	assert.Equal(t, "heins_dpm", resp.Alerts[0].HealthInsightID)
+}
+
+func TestFetchIntegHlthAlerts_SkipsAlertsThatArentOpen(t *testing.T) {
+	resolved := strings.Replace(integHlthDPMAlertJSON("heins_resolved"), `"status": "open"`, `"status": "resolved"`, 1)
+	server := newIntegHlthPagedGateway(t, map[string]string{
+		"": integHlthAlertsPage("", resolved, integHlthDPMAlertJSON("heins_open")),
+	}, nil)
+
+	resp, err := fetchIntegHlthAlerts(context.Background(), gatewayClient(server))
+	require.NoError(t, err)
+
+	require.Len(t, resp.Alerts, 1)
+	assert.Equal(t, "heins_open", resp.Alerts[0].HealthInsightID)
 }
 
 func TestFetchIntegHlthAlerts_PagesThroughAlerts(t *testing.T) {

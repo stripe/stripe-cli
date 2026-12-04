@@ -13,7 +13,9 @@ import (
 	"github.com/stripe/stripe-cli/pkg/graphql"
 )
 
-var integHlthAlertStatuses = []string{"open", "resolved"}
+const integHlthAlertStatusOpen = "open"
+
+var integHlthAlertStatuses = []string{integHlthAlertStatusOpen}
 
 var integHlthAlertPredicates = []string{"LEGACY_PAYMENT_METHODS"}
 
@@ -57,7 +59,7 @@ func fetchIntegHlthAlerts(ctx context.Context, client genqlient.Client) (*integH
 
 		list := resp.V2ListIntegHlthAlerts
 		for _, a := range list.Alerts {
-			if !slices.Contains(integHlthAlertPredicates, a.Predicate_name) {
+			if a.Status != integHlthAlertStatusOpen || !slices.Contains(integHlthAlertPredicates, a.Predicate_name) {
 				continue
 			}
 			alerts = append(alerts, integHlthAlertFromGraphQL(a))
