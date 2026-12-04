@@ -34,7 +34,7 @@ const (
 	overviewLiveAccountNotAuthorizedMessage = "To view recommendations for live mode, run `stripe login` to grant access."
 	overviewLiveAccountLookupFailedMessage  = "We couldn't find the live account for your sandbox right now. Please try again later."
 	overviewCredentialsRejectedMessage      = "Your credentials were rejected. Run `stripe login` to log in again."
-	overviewUnavailableMessage              = "We're having trouble loading your integration health insights right now. Please try again later."
+	overviewUnavailableMessage              = "We're having trouble loading recommendations for your integration right now. Please try again later."
 )
 
 // overviewJSON is the --format json output. It carries what the text output
@@ -107,9 +107,9 @@ func newOverviewCmd() *overviewCmd {
 		Use:    "overview",
 		Args:   validators.NoArgs,
 		Hidden: true,
-		Short:  "Show integration health alerts for your account",
-		Long: `Show integration health alerts Stripe has detected for your account,
-along with why each matters and what to do about it.
+		Short:  "Show recommendations for your integration",
+		Long: `Show recommendations Stripe has for your integration, along with how to
+make each change, and your account's default API version.
 
 Uses the mode of your active account context. If you're in a sandbox, run
 'stripe overview --force-live' to see recommendations for your live account.`,
@@ -158,16 +158,23 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 	if errors.Is(err, errOverviewNotAvailable) {
 		return overviewUnknownCommandError(cmd)
 	}
-	if err == nil {
-		addIntegHlthAlertDoctorDocs(cmd.Context(), client, resp.Alerts)
-		resp.Alerts = actionableIntegHlthAlerts(resp.Alerts)
-	} else if oc.format == "json" {
+	if err != nil && oc.format == "json" {
 		return err
 	}
 
 	version := lookupOverviewDefaultAPIVersion(cmd.Context(), oc.apiBaseURL, profile, target.creds, target.creds.Livemode())
 
 	out := cmd.OutOrStdout()
+	if err != nil {
+		// Still show the default API version, but not the sandbox footer:
+		// it points to recommendations that couldn't be loaded.
+		renderDefaultAPIVersion(out, version)
+		return err
+	}
+
+	addIntegHlthAlertDoctorDocs(cmd.Context(), client, resp.Alerts)
+	resp.Alerts = actionableIntegHlthAlerts(resp.Alerts)
+
 	if oc.format == "json" {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
@@ -175,22 +182,18 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 	}
 
 	renderDefaultAPIVersion(out, version)
-	if err != nil {
-		renderSandboxFooter(out, target.footer)
-		return err
-	}
 	renderIntegHlthAlerts(out, resp.Alerts)
 	renderSandboxFooter(out, target.footer)
 	return nil
 }
 
-// overviewTarget is the account `stripe overview` reads insights for.
+// overviewTarget is the account `stripe overview` reads recommendations for.
 type overviewTarget struct {
 	creds  stripe.Credentials
 	footer sandboxFooter
 }
 
-// resolveOverviewTarget picks the credentials to read insights with: the
+// resolveOverviewTarget picks the credentials to read recommendations with: the
 // active account's, or with --force-live in a sandbox, its live account's.
 func (oc *overviewCmd) resolveOverviewTarget(ctx context.Context, profile *config.Profile) (overviewTarget, error) {
 	creds, err := resolveOverviewCredentials(profile)

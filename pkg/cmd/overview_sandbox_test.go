@@ -103,7 +103,7 @@ func TestOverviewCmd_SandboxParentLookupFailurePointsToForceLive(t *testing.T) {
 	assert.Equal(t, overviewDPMAction+sandboxForceLiveFooter, out, "an unknown parent shouldn't tell an authorized user to log in")
 }
 
-func TestOverviewCmd_SandboxFooterFollowsEmptyStateAndErrors(t *testing.T) {
+func TestOverviewCmd_SandboxFooterFollowsEmptyStateButNotErrors(t *testing.T) {
 	stubOverviewDefaultAPIVersion(t, "")
 	stubOverviewCredentials(t, sandboxCreds)
 	stubOverviewSandboxParent(t, "acct_live", true)
@@ -120,8 +120,8 @@ func TestOverviewCmd_SandboxFooterFollowsEmptyStateAndErrors(t *testing.T) {
 		stubOverviewGateway(t, newIntegHlthGateway(t, http.StatusInternalServerError, `{"errors": [{"message": "gateway unavailable"}]}`, nil))
 
 		out, err := runOverview(t)
-		require.Error(t, err)
-		assert.Equal(t, sandboxForceLiveFooter, out)
+		require.EqualError(t, err, overviewUnavailableMessage)
+		assert.Empty(t, out, "the footer isn't shown when the alerts fail to load")
 	})
 }
 

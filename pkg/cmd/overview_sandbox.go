@@ -1,8 +1,8 @@
 package cmd
 
 // overview_sandbox.go looks up the live account that owns the active sandbox
-// for `stripe overview --force-live`, and renders the sandbox header and
-// footer that tell the reader how to see their live account's insights.
+// for `stripe overview --force-live`, and renders the sandbox footer that tells
+// the reader how to see their live account's recommendations.
 
 import (
 	"context"

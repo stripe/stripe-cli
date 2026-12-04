@@ -59,22 +59,6 @@ func TestOverviewCmd_PrintsDefaultAPIVersion(t *testing.T) {
 		"Recommendations:\nUse dynamic payment methods. Run `stripe docs /payments/payment-methods/dynamic-payment-methods` and follow the guide to make this change.\n", out.String())
 }
 
-func TestOverviewCmd_PrintsDefaultAPIVersionWhenAlertsFail(t *testing.T) {
-	body := `{"errors":[{"message":"internal error"}]}`
-	stubOverviewGateway(t, newIntegHlthGateway(t, http.StatusOK, body, nil))
-	stubOverviewDefaultAPIVersion(t, "2024-06-20")
-
-	oc := newOverviewCmd()
-	var out bytes.Buffer
-	oc.cmd.SetOut(&out)
-	oc.cmd.SilenceUsage = true
-	oc.cmd.SetArgs([]string{})
-	err := oc.cmd.Execute()
-
-	require.EqualError(t, err, overviewUnavailableMessage)
-	assert.Equal(t, "Your account's default API version is 2024-06-20.\n\n", out.String())
-}
-
 func TestOverviewCmd_JSONIncludesDefaultAPIVersion(t *testing.T) {
 	stubOverviewGateway(t, newIntegHlthGateway(t, http.StatusOK, integHlthAlertsBody, nil))
 	stubOverviewDefaultAPIVersion(t, "2024-06-20")
@@ -225,15 +209,37 @@ func failOverviewDefaultAPIVersionLookup(t *testing.T) {
 	t.Cleanup(func() { lookupOverviewDefaultAPIVersion = orig })
 }
 
-func TestOverviewCmd_JSONAlertsErrorSkipsDefaultAPIVersion(t *testing.T) {
-	stubOverviewGateway(t, newIntegHlthGateway(t, http.StatusOK, `{"errors":[{"message":"internal error"}]}`, nil))
-	stubOverviewDefaultAPIVersion(t, "")
-	failOverviewDefaultAPIVersionLookup(t)
+func TestOverviewCmd_AlertsErrorShowsOnlyTheDefaultAPIVersion(t *testing.T) {
+	for name, tc := range map[string]struct {
+		creds stripe.Credentials
+		args  []string
+	}{
+		"live":       {creds: stripe.NewOAKCredentials("oak_123", "acct_live", true)},
+		"sandbox":    {creds: sandboxCreds},
+		"force-live": {creds: sandboxCreds, args: []string{"--force-live"}},
+	} {
+		for _, format := range []string{"text", "json"} {
+			t.Run(name+"/"+format, func(t *testing.T) {
+				stubOverviewGateway(t, newIntegHlthGateway(t, http.StatusInternalServerError, `{"errors":[{"message":"internal error"}]}`, nil))
+				stubOverviewCredentials(t, tc.creds)
+				stubOverviewSandboxParent(t, "acct_live", true)
 
-	out, err := runOverview(t, "--format", "json")
+				args := tc.args
+				want := "Your account's default API version is 2024-06-20.\n\n"
+				if format == "json" {
+					args = append(append([]string{}, args...), "--format", "json")
+					want = ""
+					failOverviewDefaultAPIVersionLookup(t)
+				} else {
+					stubOverviewDefaultAPIVersion(t, "2024-06-20")
+				}
+				out, err := runOverview(t, args...)
 
-	require.EqualError(t, err, overviewUnavailableMessage)
-	assert.Empty(t, out)
+				require.EqualError(t, err, overviewUnavailableMessage)
+				assert.Equal(t, want, out, "only the default API version, and no sandbox footer")
+			})
+		}
+	}
 }
 
 func TestOverviewCmd_RejectsInvalidAPIBase(t *testing.T) {
