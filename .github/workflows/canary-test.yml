@@ -74,6 +74,14 @@ jobs:
           STRIPE_CLI_BINARY: ${{ github.workspace }}/${{ matrix.binary }}
           STRIPE_CLI_TELEMETRY_OPTOUT: "1"
 
+      - name: Run network canary tests
+        # Reach Stripe's servers without an API key, so these also run on PRs.
+        run: go test -v -timeout 10m ./canary/... -run "TestNetwork"
+        shell: bash
+        env:
+          STRIPE_CLI_BINARY: ${{ github.workspace }}/${{ matrix.binary }}
+          STRIPE_CLI_TELEMETRY_OPTOUT: "1"
+
       - name: Check API key availability
         id: check-key
         run: |
