@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -15,14 +16,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/stripe/stripe-cli/pkg/config"
+	"github.com/stripe/stripe-cli/pkg/errorcategory"
 	"github.com/stripe/stripe-cli/pkg/requests"
 )
 
 func setupFeedbackTestConfig(t *testing.T, apiKey string) func() {
 	t.Helper()
 
-	originalAPIKey := Config.Profile.APIKey
-	originalDeviceName := Config.Profile.DeviceName
+	originalProfile := Config.Profile
 
 	viper.Reset()
 	Config.Profile = config.Profile{
@@ -32,8 +33,7 @@ func setupFeedbackTestConfig(t *testing.T, apiKey string) func() {
 	}
 
 	return func() {
-		Config.Profile.APIKey = originalAPIKey
-		Config.Profile.DeviceName = originalDeviceName
+		Config.Profile = originalProfile
 		viper.Reset()
 	}
 }
@@ -80,6 +80,130 @@ func TestFeedbackHelpCommunicatesParametersAndFeatureOptions(t *testing.T) {
 	assert.Contains(t, output, "skills")
 	assert.Regexp(t, `(?m)^  \S+\s{2,}\S+\s{2,}\S+$`, output)
 	assert.True(t, sort.StringsAreSorted(feedbackFeatureAreas))
+}
+
+func TestFeedbackConfig(t *testing.T) {
+	const response = `{"unknown":{"enabled":true},"large":9007199254740993,"decimal":1.2300,"exponent":1e+30}`
+	tests := []struct {
+		name      string
+		agentArgs []string
+		wantQuery string
+	}{
+		{
+			name:      "explicit agent",
+			agentArgs: []string{"--ai-agent", "claude_code"},
+			wantQuery: "ai_agent=claude_code",
+		},
+		{
+			name: "omitted agent",
+		},
+		{
+			name:      "empty agent",
+			agentArgs: []string{"--ai-agent", ""},
+		},
+		{
+			name:      "arbitrary agent is preserved and encoded",
+			agentArgs: []string{"--ai-agent", " new agent/+&=? "},
+			wantQuery: "ai_agent=+new+agent%2F%2B%26%3D%3F+",
+		},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Cleanup(setupFeedbackTestConfig(t, "sk_test_123456789012"))
+			t.Setenv("CLAUDECODE", "1") // An omitted agent must not be autodetected.
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, http.MethodGet, r.Method)
+				assert.Equal(t, "/v1/_unstable/feedback/config", r.URL.Path)
+				assert.Equal(t, testCase.wantQuery, r.URL.RawQuery)
+				assert.Equal(t, "Bearer sk_test_123456789012", r.Header.Get("Authorization"))
+				assert.Equal(t, requests.StripePreviewVersionHeaderValue, r.Header.Get("Stripe-Version"))
+				fmt.Fprint(w, response)
+			}))
+			defer server.Close()
+
+			command := newFeedbackCmd().cmd
+			output := new(bytes.Buffer)
+			command.SetOut(output)
+			command.SetArgs(append([]string{"config", "--api-base", server.URL}, testCase.agentArgs...))
+			require.NoError(t, command.Execute())
+			assert.Equal(t, response+"\n", output.String())
+		})
+	}
+}
+
+func TestFeedbackConfigFailures(t *testing.T) {
+	tests := []struct {
+		name    string
+		status  int
+		body    string
+		wantErr string
+	}{
+		{
+			name:    "non-200 response",
+			status:  http.StatusBadRequest,
+			body:    `{"error":"config unavailable"}`,
+			wantErr: `status 400): {"error":"config unavailable"}`,
+		},
+		{
+			name:    "malformed JSON",
+			status:  http.StatusOK,
+			body:    `{"config":`,
+			wantErr: "not a JSON object",
+		},
+		{
+			name:    "null body",
+			status:  http.StatusOK,
+			body:    `null`,
+			wantErr: "not a JSON object",
+		},
+		{
+			name:    "array body",
+			status:  http.StatusOK,
+			body:    `[]`,
+			wantErr: "not a JSON object",
+		},
+		{
+			name:    "string body",
+			status:  http.StatusOK,
+			body:    `"oops"`,
+			wantErr: "not a JSON object",
+		},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Cleanup(setupFeedbackTestConfig(t, "sk_test_123456789012"))
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(testCase.status)
+				fmt.Fprint(w, testCase.body)
+			}))
+			defer server.Close()
+
+			command := newFeedbackCmd().cmd
+			output := new(bytes.Buffer)
+			command.SetOut(output)
+			command.SetErr(io.Discard)
+			command.SilenceUsage = true
+			command.SetArgs([]string{"config", "--api-base", server.URL})
+			err := command.Execute()
+			require.ErrorContains(t, err, testCase.wantErr)
+			category, ok := errorcategory.Get(err)
+			assert.True(t, ok)
+			assert.Equal(t, errorcategory.API, category)
+			assert.Empty(t, output.String())
+		})
+	}
+}
+
+func TestFeedbackConfigRejectsDisallowedAPIBase(t *testing.T) {
+	t.Cleanup(setupFeedbackTestConfig(t, ""))
+	command := newFeedbackCmd().cmd
+	output := new(bytes.Buffer)
+	command.SetOut(output)
+	command.SetErr(io.Discard)
+	command.SilenceUsage = true
+	command.SetArgs([]string{"config", "--api-base", "https://example.com"})
+	require.ErrorContains(t, command.Execute(), "invalid API base URL")
+	assert.Empty(t, output.String())
 }
 
 func TestFormatFeedbackFeatureAreas(t *testing.T) {
