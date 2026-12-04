@@ -261,7 +261,12 @@ func Execute(ctx context.Context) {
 			}
 
 		case strings.Contains(errString, "unknown command"):
-			showSuggestion()
+			var subcommandErr *unknownSubcommandError
+			if errors.As(err, &subcommandErr) {
+				fmt.Fprintln(os.Stderr, err)
+			} else {
+				showSuggestion()
+			}
 			recordUnknownCommand(updatedCtx, sanitizeUnknownCommand(os.Args[1:]))
 
 		default:

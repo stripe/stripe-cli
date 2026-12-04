@@ -396,6 +396,7 @@ func getOperationParams(mediaType string, specOp *spec.Operation, op spec.Stripe
 				requiredSet[req] = true
 			}
 			subResourceCandidates := make(map[string]bool)
+			var notPublic []string
 			jsonBody := mediaType == "application/json"
 
 			for propName, schema := range media.Schema.Properties {
@@ -403,7 +404,7 @@ func getOperationParams(mediaType string, specOp *spec.Operation, op spec.Stripe
 					continue
 				}
 				if schema.XStripeNotPublic {
-					continue
+					notPublic = append(notPublic, propName)
 				}
 
 				if obj := gen.ResolveObjectSchema(schema); obj != nil {
@@ -434,6 +435,7 @@ func getOperationParams(mediaType string, specOp *spec.Operation, op spec.Stripe
 			}
 
 			markMostCommon(params, subResourceCandidates, media.Schema.XStripeMostCommon)
+			hideParams(params, notPublic)
 		}
 	} else {
 		for _, param := range specOp.Parameters {
@@ -445,6 +447,12 @@ func getOperationParams(mediaType string, specOp *spec.Operation, op spec.Stripe
 			}
 
 			schema := param.Schema
+			// v2 object query params are deepObject-encoded, e.g. created[gte]=...,
+			// so their fields become dotted flags like body fields do.
+			if obj := gen.ResolveObjectSchema(schema); obj != nil && strings.HasPrefix(op.Path, "/v2/") {
+				addDenormalizedParams(params, make(map[string]bool), param.Name, obj, param.Required, false)
+				continue
+			}
 			scalarType := gen.GetType(schema)
 			if scalarType == nil {
 				continue
@@ -508,6 +516,22 @@ func addDenormalizedParams(params map[string]*resource.ParamSpec, subResourceCan
 				Enum:             mergeEnumValues(propSchema),
 			}
 			params[key] = ps
+		}
+	}
+}
+
+// hideParams marks the params of each named top-level property, and of its
+// nested fields, as hidden. They are x-stripeNotPublic: the API documents them
+// only to gated users, so the CLI accepts their flags but leaves them out of
+// help and examples.
+func hideParams(params map[string]*resource.ParamSpec, propNames []string) {
+	for _, propName := range propNames {
+		for key, ps := range params {
+			if key == propName || strings.HasPrefix(key, propName+".") {
+				ps.Hidden = true
+				ps.Required = false
+				ps.MostCommon = false
+			}
 		}
 	}
 }
