@@ -506,7 +506,7 @@ func (rb *Base) BuildDryRunOutput(creds stripe.Credentials, baseURL, path string
 			paramsMap[k] = v
 		}
 	} else {
-		data, err := rb.dryRunV1Data(path, params, additionalParams, isMultipart)
+		data, err := rb.dryRunV1Data(path, params, isMultipart)
 		if err != nil {
 			return nil, err
 		}
@@ -617,18 +617,14 @@ func appendDryRunExpand(paramsMap map[string]interface{}, expand []string) {
 }
 
 // dryRunV1Data returns the v1 data entries to show in dry-run output. For GET
-// requests with an embedded query string it mirrors the real request: the
-// query parameters are defaults that explicit parameters override.
-func (rb *Base) dryRunV1Data(path string, params *RequestParameters, additionalParams map[string]interface{}, isMultipart bool) ([]string, error) {
-	if rb.Method != http.MethodGet || isMultipart || !strings.Contains(path, "?") {
+// requests with an embedded query string, the query parameters come first so
+// that explicit parameters override them, as in the real request.
+func (rb *Base) dryRunV1Data(path string, params *RequestParameters, isMultipart bool) ([]string, error) {
+	if rb.Method != http.MethodGet || isMultipart {
 		return params.data, nil
 	}
 
-	explicit, err := createV1Params(params, additionalParams, nil)
-	if err != nil {
-		return nil, err
-	}
-	endpointData, err := endpointQueryData(path, explicit)
+	endpointData, err := endpointQueryData(path)
 	if err != nil {
 		return nil, err
 	}
@@ -772,7 +768,7 @@ func (rb *Base) Confirm() (bool, error) {
 
 // BuildDataForV1Request transforms the v2 post data into v1 post request param shape.
 // For GET requests, parameters embedded in the endpoint's query string are
-// included as defaults that explicit parameters override.
+// sent first, so that explicit parameters, which come later, override them.
 func BuildDataForV1Request(method, apiBaseURL string, requestParams *RequestParameters, additionalParams map[string]interface{}, queryRespMap map[string]gjson.Result, endpoint string) (string, error) {
 	req := Base{
 		Method:         strings.ToUpper(method),
@@ -786,7 +782,7 @@ func BuildDataForV1Request(method, apiBaseURL string, requestParams *RequestPara
 	}
 
 	if req.Method == http.MethodGet {
-		endpointData, err := endpointQueryData(endpoint, v1Params)
+		endpointData, err := endpointQueryData(endpoint)
 		if err != nil {
 			return "", err
 		}
@@ -803,35 +799,15 @@ func BuildDataForV1Request(method, apiBaseURL string, requestParams *RequestPara
 }
 
 // endpointQueryData returns the query parameters embedded in endpoint as
-// decoded key=value entries, in their original order. An entry is dropped when
-// the same key is also supplied explicitly (explicit holds the effective -d,
-// property-flag and pagination values), except for append-style keys ending
-// in "[]", whose values are always kept. The URL
-// values are decoded once here and encoded once by BuildDataForRequest.
+// decoded key=value entries, in their original order. The values are decoded
+// once here and encoded once by BuildDataForRequest.
 //
 // url.ParseQuery is deliberately not used: it returns an unordered map, and v1
 // parameter order matters (see BuildDataForRequest).
-func endpointQueryData(endpoint string, explicit *RequestParameters) ([]string, error) {
+func endpointQueryData(endpoint string) ([]string, error) {
 	parsed, err := url.Parse(endpoint)
 	if err != nil {
 		return nil, errorcategory.Errorf(errorcategory.UserInput, "invalid request path: %s", err)
-	}
-	if parsed.RawQuery == "" {
-		return nil, nil
-	}
-
-	explicitKeys := make(map[string]bool)
-	for _, datum := range explicit.data {
-		explicitKeys[strings.SplitN(datum, "=", 2)[0]] = true
-	}
-	for key, value := range map[string]string{
-		"limit":          explicit.limit,
-		"starting_after": explicit.startingAfter,
-		"ending_before":  explicit.endingBefore,
-	} {
-		if value != "" {
-			explicitKeys[key] = true
-		}
 	}
 
 	data := []string{}
@@ -840,16 +816,10 @@ func endpointQueryData(endpoint string, explicit *RequestParameters) ([]string, 
 			continue
 		}
 		rawKey, rawValue, _ := strings.Cut(pair, "=")
-		key, err := url.QueryUnescape(rawKey)
-		if err != nil {
+		key, keyErr := url.QueryUnescape(rawKey)
+		value, valueErr := url.QueryUnescape(rawValue)
+		if keyErr != nil || valueErr != nil {
 			return nil, errorcategory.Errorf(errorcategory.UserInput, "invalid query parameter in path: %s", pair)
-		}
-		value, err := url.QueryUnescape(rawValue)
-		if err != nil {
-			return nil, errorcategory.Errorf(errorcategory.UserInput, "invalid query parameter in path: %s", pair)
-		}
-		if explicitKeys[key] && !strings.HasSuffix(key, "[]") {
-			continue
 		}
 		data = append(data, key+"="+value)
 	}

@@ -1248,7 +1248,7 @@ func TestMakeRequest_V1GetEmbeddedQuery(t *testing.T) {
 			expected: "subscription=sub_123&limit=1",
 		},
 		{
-			name: "explicit scalars win and arrays append",
+			name: "explicit values come after URL values",
 			path: "/v1/subscription_items?a=1&b=2&limit=1&starting_after=x&expand[]=url",
 			params: &RequestParameters{
 				data:          []string{"a=9"},
@@ -1256,7 +1256,7 @@ func TestMakeRequest_V1GetEmbeddedQuery(t *testing.T) {
 				limit:         "5",
 				startingAfter: "y",
 			},
-			expected: "b=2&expand[]=url&a=9&expand[]=flag&limit=5&starting_after=y",
+			expected: "a=1&b=2&limit=1&starting_after=x&expand[]=url&a=9&expand[]=flag&limit=5&starting_after=y",
 		},
 		{
 			name:     "encoding, blanks, brackets and repeated keys are preserved",
