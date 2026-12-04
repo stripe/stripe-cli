@@ -45,6 +45,10 @@ signs:
     args: ["run", "./scripts/sign-release-checksums", "${artifact}", "${signature}"]
     artifacts: checksum
 release:
+  # The tag does not exist on GitHub until this creates the release, so name
+  # the commit to tag rather than letting GitHub default to master's HEAD,
+  # which may have moved since the release started.
+  target_commitish: "{{ .FullCommit }}"
   replace_existing_artifacts: true
 snapshot:
   version_template: "{{ .Version }}-next"

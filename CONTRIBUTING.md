@@ -77,4 +77,10 @@ $ make test
 
 ### Releasing
 
-To release a new version, checkout `master` and then run `make release`. It'll prompt you for a version and will then push a new tag.
+To release a new version, run the [release](https://github.com/stripe/stripe-cli/actions/workflows/release.yml) workflow from the Actions tab: click **Run workflow**, then pick which part of the version to bump, or enter an exact version. It releases master's latest commit.
+
+The workflow checks that the Test workflow passed on that commit, runs the canary tests, and then waits for a member of @stripe/developer-products to approve it in the `release` environment. The run page and the Slack message show the exact version and the pull requests it includes.
+
+Nothing is tagged until the release is approved and published, so a run that fails or is rejected before then can simply be started again. If a run fails while publishing, use **Re-run failed jobs** rather than starting a new release, so it finishes publishing the same version.
+
+`make release` starts the same workflow from your terminal using `gh`, and shows the latest version first.
