@@ -18,6 +18,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/stripe/stripe-cli/pkg/ansi"
+	"github.com/stripe/stripe-cli/pkg/cmd/resource"
 	"github.com/stripe/stripe-cli/pkg/config"
 	"github.com/stripe/stripe-cli/pkg/useragent"
 )
@@ -88,8 +89,17 @@ func WrappedRequestParamsFlagUsages(cmd *cobra.Command) string {
 	}
 
 	var sb strings.Builder
+	hasIndexedFields := false
 	for _, flag := range toRender {
 		writeFlagLine(&sb, flag, descIndent, termWidth)
+		if strings.Contains(flag.Name+".", "."+resource.IndexPlaceholder+".") {
+			hasIndexedFields = true
+		}
+	}
+	if hasIndexedFields {
+		fmt.Fprintf(&sb, "\n%s\n", ansi.Italic(fmt.Sprintf(
+			"  Set array elements field by field, replacing %s with the index (0, 1, ...), or pass the whole array as JSON.",
+			resource.IndexPlaceholder)))
 	}
 
 	// Append truncation hint when showing a subset.
@@ -126,6 +136,8 @@ func writeFlagLine(sb *strings.Builder, flag *pflag.Flag, descIndent string, ter
 			fmt.Fprintf(sb, "      --%s[=true|false]\n", flag.Name)
 		case "clearable_object":
 			fmt.Fprintf(sb, "      --%s=\"\"  (pass empty string to remove this field)\n", flag.Name)
+		case resource.JSONParamType:
+			fmt.Fprintf(sb, "      --%s <json>\n", flag.Name)
 		default:
 			label := typeName
 			if formatVals, hasFormat := flag.Annotations["format"]; hasFormat && len(formatVals) > 0 {

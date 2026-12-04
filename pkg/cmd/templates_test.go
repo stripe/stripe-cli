@@ -437,3 +437,19 @@ func TestUsageTemplate_NoPluginSectionsWhenNoPlugins(t *testing.T) {
 	assert.NotContains(t, output, "Installed plugins:")
 	assert.NotContains(t, output, "Available plugins:")
 }
+
+func TestWrappedRequestParamsFlagUsages_ArraysOfObjects(t *testing.T) {
+	cmd := &cobra.Command{Use: "create"}
+	for name, apiType := range map[string]string{"id-numbers": "json", "id-numbers.N.type": "string", "id-numbers.0.type": "string"} {
+		cmd.Flags().String(name, "", "")
+		cmd.Flags().SetAnnotation(name, "request", []string{"true"})
+		cmd.Flags().SetAnnotation(name, "apitype", []string{apiType})
+	}
+	cmd.Flags().Lookup("id-numbers.0.type").Hidden = true
+
+	usages := WrappedRequestParamsFlagUsages(cmd)
+	require.Contains(t, usages, "--id-numbers <json>")
+	require.Contains(t, usages, "--id-numbers.N.type <string>")
+	require.Contains(t, usages, "replacing N with the index (0, 1, ...), or pass the whole array as JSON")
+	require.NotContains(t, usages, "id-numbers.0.type")
+}

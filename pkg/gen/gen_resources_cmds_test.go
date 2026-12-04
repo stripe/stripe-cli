@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/stripe/stripe-cli/pkg/cmd/resource"
 	"github.com/stripe/stripe-cli/pkg/spec"
 )
 
@@ -139,4 +140,31 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+func TestObjectArrayParams(t *testing.T) {
+	var op spec.Operation
+	schema := `{"type": "object", "properties": {
+		"id_numbers": {"type": "array", "description": "The identification numbers.", "items": {
+			"type": "object", "required": ["type"],
+			"properties": {"type": {"type": "string", "enum": ["us_ssn_last_4"]}, "value": {"type": "string"}}
+		}},
+		"identity": {"type": "object", "properties": {
+			"additional_addresses": {"type": "array", "items": {"type": "object", "properties": {"line1": {"type": "string"}}}}
+		}}
+	}}`
+	require.NoError(t, json.Unmarshal([]byte(`{"requestBody": {"content": {
+		"application/json": {"schema": `+schema+`},
+		"application/x-www-form-urlencoded": {"schema": `+schema+`}
+	}}}`), &op))
+
+	params := getOperationParams("application/json", &op, spec.StripeOperation{Operation: "post"})
+	require.Equal(t, &resource.ParamSpec{Type: "json", ShortDescription: "The identification numbers"}, params["id_numbers"])
+	require.Equal(t, &resource.ParamSpec{Type: "string", Enum: []resource.EnumSpec{{Value: "us_ssn_last_4"}}}, params["id_numbers.N.type"])
+	require.Equal(t, "string", params["id_numbers.N.value"].Type)
+	require.Equal(t, "json", params["identity.additional_addresses"].Type)
+	require.Equal(t, "string", params["identity.additional_addresses.N.line1"].Type)
+
+	formParams := getOperationParams("application/x-www-form-urlencoded", &op, spec.StripeOperation{Operation: "post"})
+	require.Empty(t, formParams)
 }
