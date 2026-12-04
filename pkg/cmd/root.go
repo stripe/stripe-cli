@@ -216,6 +216,7 @@ func Execute(ctx context.Context) {
 	}
 
 	args := os.Args[1:]
+	resource.RegisterIndexedRequestFlags(rootCmd, args)
 	if normalized := resource.NormalizeBooleanRequestArgs(rootCmd, args); !slices.Equal(args, normalized) {
 		rootCmd.SetArgs(normalized)
 	}
