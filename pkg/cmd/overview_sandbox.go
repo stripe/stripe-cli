@@ -43,15 +43,8 @@ func sandboxParentAccount(ctx context.Context, apiBaseURL string, profile *confi
 	return "", true
 }
 
-func renderForcedLiveHeader(w io.Writer, target overviewTarget) {
-	if !target.forcedLive {
-		return
-	}
-	fmt.Fprintf(w, "Showing insights for your live account (%s).\n\n", target.creds.OAKContext)
-}
-
 const (
-	sandboxNoticeMessage = "You're currently in a sandbox, so these insights are only applicable to your sandbox."
+	sandboxNoticeMessage = "View recommendations in live mode"
 	loginCommand         = "stripe login"
 	forceLiveCommand     = "stripe overview --force-live"
 )
@@ -62,24 +55,25 @@ func renderSandboxFooter(w io.Writer, footer sandboxFooter) {
 	case sandboxFooterForceLive:
 		fmt.Fprintln(w)
 		fmt.Fprintln(w, sandboxNoticeMessage)
-		fmt.Fprintf(w, "Run %s to see insights for your live account.\n", forceLive)
+		fmt.Fprintln(w, forceLive)
 	case sandboxFooterLogin:
 		fmt.Fprintln(w)
-		fmt.Fprintln(w, sandboxNoticeMessage)
-		fmt.Fprintf(w, "Run %s to authorize your live account.\n", ansi.Bold("`"+loginCommand+"`"))
-		fmt.Fprintf(w, "Then run %s to see recommended actions for your live account.\n", forceLive)
+		fmt.Fprintf(w, "To view recommendations for live mode, run %s to grant access.\n", ansi.Bold("`"+loginCommand+"`"))
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "Then view recommendations in live mode")
+		fmt.Fprintln(w, forceLive)
 	case noSandboxFooter:
 	}
 }
 
 func sandboxNotice(footer sandboxFooter) *overviewJSONNotice {
-	forceLive := overviewJSONStep{Command: forceLiveCommand, Purpose: "Show recommended actions for the live account that owns this sandbox."}
+	forceLive := overviewJSONStep{Command: forceLiveCommand, Purpose: sandboxNoticeMessage + "."}
 	switch footer {
 	case sandboxFooterForceLive:
 		return &overviewJSONNotice{Message: sandboxNoticeMessage, NextSteps: []overviewJSONStep{forceLive}}
 	case sandboxFooterLogin:
-		login := overviewJSONStep{Command: loginCommand, Purpose: "Authorize the live account that owns this sandbox."}
-		return &overviewJSONNotice{Message: sandboxNoticeMessage, NextSteps: []overviewJSONStep{login, forceLive}}
+		login := overviewJSONStep{Command: loginCommand, Purpose: "Grant access to live mode."}
+		return &overviewJSONNotice{Message: overviewLiveAccountNotAuthorizedMessage, NextSteps: []overviewJSONStep{login, forceLive}}
 	case noSandboxFooter:
 	}
 	return nil

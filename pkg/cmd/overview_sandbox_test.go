@@ -18,13 +18,12 @@ import (
 )
 
 const (
-	sandboxForceLiveFooter = "\nYou're currently in a sandbox, so these insights are only applicable to your sandbox.\n" +
-		"Run `stripe overview --force-live` to see insights for your live account.\n"
-	sandboxLoginFooter = "\nYou're currently in a sandbox, so these insights are only applicable to your sandbox.\n" +
-		"Run `stripe login` to authorize your live account.\n" +
-		"Then run `stripe overview --force-live` to see recommended actions for your live account.\n"
-	overviewDPMAction = "We recommend this action to keep your integration healthy:\n" +
-		"1. Use dynamic payment methods. Run `stripe docs /payments/payment-methods/dynamic-payment-methods` and follow the guide to make this change.\n"
+	sandboxForceLiveFooter = "\nView recommendations in live mode\n" +
+		"`stripe overview --force-live`\n"
+	sandboxLoginFooter = "\nTo view recommendations for live mode, run `stripe login` to grant access.\n\n" +
+		"Then view recommendations in live mode\n" +
+		"`stripe overview --force-live`\n"
+	overviewDPMAction = "Recommendations:\nUse dynamic payment methods. Run `stripe docs /payments/payment-methods/dynamic-payment-methods` and follow the guide to make this change.\n"
 )
 
 var sandboxCreds = stripe.NewOAKCredentials("oak_123", "acct_sandbox", false)
@@ -114,7 +113,7 @@ func TestOverviewCmd_SandboxFooterFollowsEmptyStateAndErrors(t *testing.T) {
 
 		out, err := runOverview(t)
 		require.NoError(t, err)
-		assert.Equal(t, "There are no recommended actions for your integration right now.\n"+sandboxForceLiveFooter, out)
+		assert.Equal(t, "No recommendations for your integration right now.\n"+sandboxForceLiveFooter, out)
 	})
 
 	t.Run("alerts error", func(t *testing.T) {
@@ -157,8 +156,7 @@ func TestOverviewCmd_ForceLiveReadsTheLiveAccount(t *testing.T) {
 	out, err := runOverview(t, "--force-live")
 	require.NoError(t, err)
 
-	assert.Equal(t, "Showing insights for your live account (acct_live).\n\n"+
-		"Your account's default API version is 2024-06-20.\n\n"+overviewDPMAction, out)
+	assert.Equal(t, "Your account's default API version is 2024-06-20.\n\n"+overviewDPMAction, out)
 
 	want := stripe.NewOAKCredentials("oak_123", "acct_live", true)
 	require.NotNil(t, opts.Credentials)
@@ -175,7 +173,7 @@ func TestOverviewCmd_ForceLiveWithoutAuthorizedLiveAccount(t *testing.T) {
 
 	_, err := runOverview(t, "--force-live")
 
-	require.EqualError(t, err, "Your live account isn't authorized. Run `stripe login` to authorize it, then run `stripe overview --force-live`.")
+	require.EqualError(t, err, "To view recommendations for live mode, run `stripe login` to grant access.")
 	category, ok := errorcategory.Get(err)
 	require.True(t, ok)
 	assert.Equal(t, errorcategory.UserInput, category)
@@ -256,9 +254,9 @@ func TestOverviewCmd_JSONInSandbox(t *testing.T) {
 			"default_api_version": "2024-06-20",
 			"recommended_actions": [`+dpmAction+`],
 			"notice": {
-				"message": "You're currently in a sandbox, so these insights are only applicable to your sandbox.",
+				"message": "View recommendations in live mode",
 				"next_steps": [
-					{"command": "stripe overview --force-live", "purpose": "Show recommended actions for the live account that owns this sandbox."}
+					{"command": "stripe overview --force-live", "purpose": "View recommendations in live mode."}
 				]
 			}
 		}`, out)
@@ -276,10 +274,10 @@ func TestOverviewCmd_JSONInSandbox(t *testing.T) {
 			"account": {"id": "acct_sandbox", "mode": "sandbox"},
 			"recommended_actions": [],
 			"notice": {
-				"message": "You're currently in a sandbox, so these insights are only applicable to your sandbox.",
+				"message": "To view recommendations for live mode, run `+"`stripe login`"+` to grant access.",
 				"next_steps": [
-					{"command": "stripe login", "purpose": "Authorize the live account that owns this sandbox."},
-					{"command": "stripe overview --force-live", "purpose": "Show recommended actions for the live account that owns this sandbox."}
+					{"command": "stripe login", "purpose": "Grant access to live mode."},
+					{"command": "stripe overview --force-live", "purpose": "View recommendations in live mode."}
 				]
 			}
 		}`, out)

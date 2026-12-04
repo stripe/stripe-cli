@@ -31,7 +31,7 @@ var (
 const (
 	overviewUnsupportedFormatMessage        = "unsupported --format %q (supported: json)"
 	overviewRequiresLoginMessage            = "`stripe overview` requires `stripe login`. Run `stripe login`, then try again."
-	overviewLiveAccountNotAuthorizedMessage = "Your live account isn't authorized. Run `stripe login` to authorize it, then run `stripe overview --force-live`."
+	overviewLiveAccountNotAuthorizedMessage = "To view recommendations for live mode, run `stripe login` to grant access."
 	overviewLiveAccountLookupFailedMessage  = "We couldn't find the live account for your sandbox right now. Please try again later."
 	overviewCredentialsRejectedMessage      = "Your credentials were rejected. Run `stripe login` to log in again."
 	overviewUnavailableMessage              = "We're having trouble loading your integration health insights right now. Please try again later."
@@ -112,7 +112,7 @@ func newOverviewCmd() *overviewCmd {
 along with why each matters and what to do about it.
 
 Uses the mode of your active account context. If you're in a sandbox, run
-'stripe overview --force-live' to see insights for your live account.`,
+'stripe overview --force-live' to see recommendations for your live account.`,
 		Example: `stripe overview
   stripe overview --force-live
   stripe overview --format json`,
@@ -120,7 +120,7 @@ Uses the mode of your active account context. If you're in a sandbox, run
 	}
 
 	oc.cmd.Flags().StringVar(&oc.format, "format", "", "Output format: 'json' for a stable JSON schema (suitable for scripts and agents)")
-	oc.cmd.Flags().BoolVar(&oc.forceLive, "force-live", false, "In a sandbox, show insights for the live account that owns it")
+	oc.cmd.Flags().BoolVar(&oc.forceLive, "force-live", false, "In a sandbox, show recommendations for the live account that owns it")
 	oc.cmd.Flags().StringVar(&oc.apiBaseURL, "api-base", stripe.DefaultAPIBaseURL, "Sets the API base URL")
 	oc.cmd.Flags().MarkHidden("api-base") //nolint:errcheck
 
@@ -174,7 +174,6 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 		return enc.Encode(newOverviewJSON(target, version, resp.Alerts))
 	}
 
-	renderForcedLiveHeader(out, target)
 	renderDefaultAPIVersion(out, version)
 	if err != nil {
 		renderSandboxFooter(out, target.footer)
@@ -187,9 +186,8 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 
 // overviewTarget is the account `stripe overview` reads insights for.
 type overviewTarget struct {
-	creds      stripe.Credentials
-	footer     sandboxFooter
-	forcedLive bool
+	creds  stripe.Credentials
+	footer sandboxFooter
 }
 
 // resolveOverviewTarget picks the credentials to read insights with: the
@@ -224,7 +222,7 @@ func (oc *overviewCmd) resolveOverviewTarget(ctx context.Context, profile *confi
 		return overviewTarget{}, errorcategory.New(errorcategory.UserInput, overviewLiveAccountNotAuthorizedMessage)
 	}
 	live := stripe.NewOAKCredentials(creds.Token, parentID, true)
-	return overviewTarget{creds: live, forcedLive: true}, nil
+	return overviewTarget{creds: live}, nil
 }
 
 func activeOverviewCredentials(profile *config.Profile) (stripe.Credentials, error) {
@@ -289,18 +287,18 @@ func overviewUnknownCommandError(cmd *cobra.Command) error {
 
 func renderIntegHlthAlerts(w io.Writer, alerts []integHlthAlert) {
 	if len(alerts) == 0 {
-		fmt.Fprintln(w, "There are no recommended actions for your integration right now.")
+		fmt.Fprintln(w, "No recommendations for your integration right now.")
 		return
 	}
 
-	header := fmt.Sprintf("We recommend these %d actions to keep your integration healthy:", len(alerts))
-	if len(alerts) == 1 {
-		header = "We recommend this action to keep your integration healthy:"
+	fmt.Fprintln(w, ansi.Bold("Recommendations:"))
+	for _, a := range alerts {
+		fmt.Fprintln(w, integHlthAlertRecommendation(a))
 	}
-	fmt.Fprintln(w, ansi.Bold(header))
-	for i, a := range alerts {
-		fmt.Fprintf(w, "%d. %s. %s\n", i+1, integHlthAlertActionTitle(a), integHlthAlertNextStep(a))
-	}
+}
+
+func integHlthAlertRecommendation(a integHlthAlert) string {
+	return integHlthAlertActionTitle(a) + ". " + integHlthAlertNextStep(a)
 }
 
 func integHlthAlertActionTitle(a integHlthAlert) string {

@@ -56,7 +56,7 @@ func TestOverviewCmd_PrintsDefaultAPIVersion(t *testing.T) {
 	require.NoError(t, oc.cmd.Execute())
 
 	assert.Equal(t, "Your account's default API version is 2024-06-20.\n\n"+
-		"We recommend this action to keep your integration healthy:\n1. Use dynamic payment methods. Run `stripe docs /payments/payment-methods/dynamic-payment-methods` and follow the guide to make this change.\n", out.String())
+		"Recommendations:\nUse dynamic payment methods. Run `stripe docs /payments/payment-methods/dynamic-payment-methods` and follow the guide to make this change.\n", out.String())
 }
 
 func TestOverviewCmd_PrintsDefaultAPIVersionWhenAlertsFail(t *testing.T) {
@@ -269,7 +269,7 @@ func TestRenderIntegHlthAlerts_PointsToStripeDocsForDocsStripeComDoctorDoc(t *te
 	var buf bytes.Buffer
 	renderIntegHlthAlerts(&buf, resp.Alerts)
 
-	assert.Equal(t, "We recommend this action to keep your integration healthy:\n1. Use dynamic payment methods. Run `stripe docs /payments/payment-methods/dynamic-payment-methods` and follow the guide to make this change.\n", buf.String())
+	assert.Equal(t, "Recommendations:\nUse dynamic payment methods. Run `stripe docs /payments/payment-methods/dynamic-payment-methods` and follow the guide to make this change.\n", buf.String())
 }
 
 func TestActionableIntegHlthAlerts_KeepsAlertsWithATitleAndStripeDocsFix(t *testing.T) {
@@ -320,8 +320,8 @@ func TestRenderIntegHlthAlerts_ListsEachActionTitle(t *testing.T) {
 		{HealthInsightID: "heins_456", DoctorDoc: &doc, HealthInsight: withTitle("Upgrade to the latest API version.")},
 	})
 
-	assert.Equal(t, "We recommend these 2 actions to keep your integration healthy:\n1. Add the Stripe-Version header to your requests. Run `stripe docs /upgrades` and follow the guide to make this change.\n"+
-		"2. Upgrade to the latest API version. Run `stripe docs /upgrades` and follow the guide to make this change.\n", buf.String())
+	assert.Equal(t, "Recommendations:\nAdd the Stripe-Version header to your requests. Run `stripe docs /upgrades` and follow the guide to make this change.\n"+
+		"Upgrade to the latest API version. Run `stripe docs /upgrades` and follow the guide to make this change.\n", buf.String())
 }
 
 func TestOverviewCmd_ShowsEmptyStateWhenNoAlertHasAnActionTitle(t *testing.T) {
@@ -337,7 +337,7 @@ func TestOverviewCmd_ShowsEmptyStateWhenNoAlertHasAnActionTitle(t *testing.T) {
 	oc.cmd.SetArgs([]string{})
 	require.NoError(t, oc.cmd.Execute())
 
-	assert.Equal(t, "There are no recommended actions for your integration right now.\n", out.String())
+	assert.Equal(t, "No recommendations for your integration right now.\n", out.String())
 }
 
 func TestOverviewCmd_ShowsEmptyStateWhenNoAlertHasAFix(t *testing.T) {
@@ -353,7 +353,7 @@ func TestOverviewCmd_ShowsEmptyStateWhenNoAlertHasAFix(t *testing.T) {
 	oc.cmd.SetArgs([]string{})
 	require.NoError(t, oc.cmd.Execute())
 
-	assert.Equal(t, "There are no recommended actions for your integration right now.\n", out.String())
+	assert.Equal(t, "No recommendations for your integration right now.\n", out.String())
 }
 
 func TestOverviewCmd_ClientSetupErrorShowsFriendlyMessage(t *testing.T) {
@@ -377,5 +377,5 @@ func TestRenderIntegHlthAlerts_Empty(t *testing.T) {
 	var buf bytes.Buffer
 	renderIntegHlthAlerts(&buf, nil)
 
-	assert.Equal(t, "There are no recommended actions for your integration right now.\n", buf.String())
+	assert.Equal(t, "No recommendations for your integration right now.\n", buf.String())
 }
