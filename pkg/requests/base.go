@@ -343,7 +343,7 @@ func (rb *Base) MakeRequestWithClient(ctx context.Context, client stripe.Request
 	if apiGeneration == stripe.V2Request {
 		data, err = BuildDataForV2Request(rb.Method, path, params.data, additionalParams)
 	} else {
-		data, err = BuildDataForV1Request(rb.Method, parsedBaseURL.Path, params, additionalParams, make(map[string]gjson.Result))
+		data, err = buildDataForV1Request(rb.Method, parsedBaseURL.Path, path, params, additionalParams, make(map[string]gjson.Result))
 	}
 	if err != nil {
 		return []byte{}, err
@@ -506,7 +506,11 @@ func (rb *Base) BuildDryRunOutput(creds stripe.Credentials, baseURL, path string
 			paramsMap[k] = v
 		}
 	} else {
-		v1Params, err := parseV1DataForDryRun(params.data)
+		data, err := rb.dryRunV1Data(path, params, additionalParams, isMultipart)
+		if err != nil {
+			return nil, err
+		}
+		v1Params, err := parseV1DataForDryRun(data)
 		if err != nil {
 			return nil, err
 		}
@@ -521,11 +525,7 @@ func (rb *Base) BuildDryRunOutput(creds stripe.Credentials, baseURL, path string
 
 	// expand is sent in all v1 requests (body for POST/DELETE, query for GET)
 	if !isV2 && len(params.expand) > 0 {
-		expandList := make([]interface{}, len(params.expand))
-		for i, f := range params.expand {
-			expandList[i] = f
-		}
-		paramsMap["expand"] = expandList
+		appendDryRunExpand(paramsMap, params.expand)
 	}
 
 	// Pagination fields are GET-only
@@ -601,6 +601,41 @@ func (rb *Base) BuildDryRunOutput(creds stripe.Credentials, baseURL, path string
 			Headers: headers,
 		},
 	}, nil
+}
+
+// appendDryRunExpand adds expand fields to paramsMap, after any expand[]
+// values already present (for example from the endpoint's query string).
+func appendDryRunExpand(paramsMap map[string]interface{}, expand []string) {
+	expandList, _ := paramsMap["expand"].([]interface{})
+	if expandList == nil {
+		expandList = []interface{}{}
+	}
+	for _, field := range expand {
+		expandList = append(expandList, field)
+	}
+	paramsMap["expand"] = expandList
+}
+
+// dryRunV1Data returns the v1 data entries to show in dry-run output. For GET
+// requests with an embedded query string it mirrors the real request: the
+// query parameters are defaults that explicit parameters override.
+func (rb *Base) dryRunV1Data(path string, params *RequestParameters, additionalParams map[string]interface{}, isMultipart bool) ([]string, error) {
+	if rb.Method != http.MethodGet || isMultipart || !strings.Contains(path, "?") {
+		return params.data, nil
+	}
+
+	explicit, err := createV1Params(params, additionalParams, nil)
+	if err != nil {
+		return nil, err
+	}
+	endpointData, err := endpointQueryData(path, explicit)
+	if err != nil {
+		return nil, err
+	}
+
+	data := make([]string, 0, len(endpointData)+len(params.data))
+	data = append(data, endpointData...)
+	return append(data, params.data...), nil
 }
 
 func (rb *Base) dryRunContentType(path string) string {
@@ -737,6 +772,13 @@ func (rb *Base) Confirm() (bool, error) {
 
 // BuildDataForV1Request transforms the v2 post data into v1 post request param shape
 func BuildDataForV1Request(method, apiBaseURL string, requestParams *RequestParameters, additionalParams map[string]interface{}, queryRespMap map[string]gjson.Result) (string, error) {
+	return buildDataForV1Request(method, apiBaseURL, "", requestParams, additionalParams, queryRespMap)
+}
+
+// buildDataForV1Request builds the encoded v1 request parameters. For GET
+// requests, parameters embedded in the endpoint's query string are included as
+// defaults that explicit parameters override.
+func buildDataForV1Request(method, apiBaseURL, endpoint string, requestParams *RequestParameters, additionalParams map[string]interface{}, queryRespMap map[string]gjson.Result) (string, error) {
 	req := Base{
 		Method:         strings.ToUpper(method),
 		SuppressOutput: true,
@@ -748,12 +790,76 @@ func BuildDataForV1Request(method, apiBaseURL string, requestParams *RequestPara
 		return "", err
 	}
 
+	if req.Method == http.MethodGet {
+		endpointData, err := endpointQueryData(endpoint, v1Params)
+		if err != nil {
+			return "", err
+		}
+		// v1Params is a fresh value built above, so the caller's parameters are untouched.
+		v1Params.data = append(endpointData, v1Params.data...)
+	}
+
 	dataStr, err := req.BuildDataForRequest(v1Params)
 	if err != nil {
 		return "", err
 	}
 
 	return dataStr, nil
+}
+
+// endpointQueryData returns the query parameters embedded in endpoint as
+// decoded key=value entries, in their original order. An entry is dropped when
+// the same key is also supplied explicitly (explicit holds the effective -d,
+// property-flag and pagination values), except for append-style keys ending
+// in "[]", whose values are always kept. The URL
+// values are decoded once here and encoded once by BuildDataForRequest.
+//
+// url.ParseQuery is deliberately not used: it returns an unordered map, and v1
+// parameter order matters (see BuildDataForRequest).
+func endpointQueryData(endpoint string, explicit *RequestParameters) ([]string, error) {
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, errorcategory.Errorf(errorcategory.UserInput, "invalid request path: %s", err)
+	}
+	if parsed.RawQuery == "" {
+		return nil, nil
+	}
+
+	explicitKeys := make(map[string]bool)
+	for _, datum := range explicit.data {
+		explicitKeys[strings.SplitN(datum, "=", 2)[0]] = true
+	}
+	for key, value := range map[string]string{
+		"limit":          explicit.limit,
+		"starting_after": explicit.startingAfter,
+		"ending_before":  explicit.endingBefore,
+	} {
+		if value != "" {
+			explicitKeys[key] = true
+		}
+	}
+
+	data := []string{}
+	for _, pair := range strings.Split(parsed.RawQuery, "&") {
+		if pair == "" {
+			continue
+		}
+		rawKey, rawValue, _ := strings.Cut(pair, "=")
+		key, err := url.QueryUnescape(rawKey)
+		if err != nil {
+			return nil, errorcategory.Errorf(errorcategory.UserInput, "invalid query parameter in path: %s", pair)
+		}
+		value, err := url.QueryUnescape(rawValue)
+		if err != nil {
+			return nil, errorcategory.Errorf(errorcategory.UserInput, "invalid query parameter in path: %s", pair)
+		}
+		if explicitKeys[key] && !strings.HasSuffix(key, "[]") {
+			continue
+		}
+		data = append(data, key+"="+value)
+	}
+
+	return data, nil
 }
 
 // createV1Params combine the data flag and property flag parameters into request parameters
