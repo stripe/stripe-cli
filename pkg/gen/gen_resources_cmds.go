@@ -396,6 +396,7 @@ func getOperationParams(mediaType string, specOp *spec.Operation, op spec.Stripe
 				requiredSet[req] = true
 			}
 			subResourceCandidates := make(map[string]bool)
+			jsonBody := mediaType == "application/json"
 
 			for propName, schema := range media.Schema.Properties {
 				if propName == "metadata" || propName == "expand" {
@@ -406,13 +407,15 @@ func getOperationParams(mediaType string, specOp *spec.Operation, op spec.Stripe
 				}
 
 				if obj := gen.ResolveObjectSchema(schema); obj != nil {
-					addDenormalizedParams(params, subResourceCandidates, propName, obj, requiredSet[propName])
+					addDenormalizedParams(params, subResourceCandidates, propName, obj, requiredSet[propName], jsonBody)
 					if gen.IsClearableObject(schema) {
 						params[propName] = &resource.ParamSpec{Type: "clearable_object"}
 						for _, subName := range obj.XStripeMostCommon {
 							subResourceCandidates[propName+"."+subName] = true
 						}
 					}
+				} else if items := gen.ResolveObjectArrayItems(schema); jsonBody && items != nil {
+					addObjectArrayParams(params, propName, schema, items, requiredSet[propName])
 				} else {
 					scalarType := gen.GetType(schema)
 					if scalarType == nil {
@@ -465,7 +468,8 @@ func getOperationParams(mediaType string, specOp *spec.Operation, op spec.Stripe
 // For example, a "shipping" object with scalar properties "name" and "carrier" produces
 // the keys "shipping.name" and "shipping.carrier". Nested objects recurse further:
 // "shipping.address" (object) → "shipping.address.city", "shipping.address.country", etc.
-// Arrays of objects are skipped (no CLI representation for those).
+// Arrays of objects are skipped for form-encoded bodies, which take them through
+// `-d "items[0][price]=..."`. For JSON bodies, see addObjectArrayParams.
 //
 // parentRequired indicates whether the object at prefix is itself required by its parent.
 // A nested field is only marked Required if every object in the ancestor chain is required —
@@ -477,14 +481,16 @@ func getOperationParams(mediaType string, specOp *spec.Operation, op spec.Stripe
 // that are locally required within their immediate parent schema. This is used by
 // markMostCommon's depth-1 rule: if a top-level object is MostCommon, its locally-required
 // children are also surfaced. Depth-2+ keys are not added; markMostCommon never marks them.
-func addDenormalizedParams(params map[string]*resource.ParamSpec, subResourceCandidates map[string]bool, prefix string, schema *spec.Schema, parentRequired bool) {
+func addDenormalizedParams(params map[string]*resource.ParamSpec, subResourceCandidates map[string]bool, prefix string, schema *spec.Schema, parentRequired bool, jsonBody bool) {
 	for propName, propSchema := range schema.Properties {
 		key := prefix + "." + propName
 		isLocallyRequired := containsStr(schema.Required, propName)
 		isTrulyRequired := parentRequired && isLocallyRequired
 
 		if obj := gen.ResolveObjectSchema(propSchema); obj != nil {
-			addDenormalizedParams(params, subResourceCandidates, key, obj, isTrulyRequired)
+			addDenormalizedParams(params, subResourceCandidates, key, obj, isTrulyRequired, jsonBody)
+		} else if items := gen.ResolveObjectArrayItems(propSchema); jsonBody && items != nil {
+			addObjectArrayParams(params, key, propSchema, items, isTrulyRequired)
 		} else {
 			scalarType := gen.GetType(propSchema)
 			if scalarType == nil {
@@ -504,6 +510,20 @@ func addDenormalizedParams(params map[string]*resource.ParamSpec, subResourceCan
 			params[key] = ps
 		}
 	}
+}
+
+// addObjectArrayParams adds the two CLI forms of an array of objects in a JSON body:
+// a "json" param that takes the whole array (e.g. --id-numbers='[...]'), and one
+// param per item field under an index placeholder (e.g. "id_numbers.N.type"), which
+// users set with a real index such as --id-numbers.0.type. The item fields are never
+// marked Required, because the API accepts the array with any number of elements.
+func addObjectArrayParams(params map[string]*resource.ParamSpec, key string, schema *spec.Schema, items *spec.Schema, required bool) {
+	params[key] = &resource.ParamSpec{
+		Type:             resource.JSONParamType,
+		ShortDescription: gen.FirstSentence(schema.Description),
+		Required:         required,
+	}
+	addDenormalizedParams(params, map[string]bool{}, key+"."+resource.IndexPlaceholder, items, false, true)
 }
 
 // markMostCommon sets MostCommon on params, identifying parameters worth surfacing in CLI
