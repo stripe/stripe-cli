@@ -213,7 +213,7 @@ func TestMakeRequest_GetV2(t *testing.T) {
 		require.Equal(t, "Bearer sk_test_1234", r.Header.Get("Authorization"))
 		require.NotEmpty(t, r.UserAgent())
 		require.NotEmpty(t, r.Header.Get("X-Stripe-Client-User-Agent"))
-		require.Equal(t, "limit=10&types=v2.core.event_destination.ping&types=v1.billing.meter.no_meter_found", r.URL.RawQuery)
+		require.Equal(t, "created%5Bgte%5D=2026-01-01T00%3A00%3A00Z&limit=10&types=v2.core.event_destination.ping&types=v1.billing.meter.no_meter_found", r.URL.RawQuery)
 		require.Equal(t, "", string(reqBody))
 	}))
 	defer ts.Close()
@@ -223,6 +223,7 @@ func TestMakeRequest_GetV2(t *testing.T) {
 
 	params := &RequestParameters{
 		data: []string{`{
+			"created": {"gte": "2026-01-01T00:00:00Z"},
 			"limit": 10,
 			"types": [
 				"v2.core.event_destination.ping",
@@ -1319,4 +1320,37 @@ func TestBuildDryRunOutput_V1GetEmbeddedQuery(t *testing.T) {
 		"limit":  "5",
 		"expand": []interface{}{"url", "flag"},
 	}, output.DryRun.Params)
+}
+
+// TestValidateClientBaseURL_AllowsDefaultHosts lists every host the CLI sends
+// Base requests to on its own, without an override flag, and checks that the
+// destination check accepts each one. Tests that point commands at an httptest
+// server use loopback URLs, which every validator accepts, so they can't catch
+// a real default host being rejected (as happened to signed-out
+// `stripe plugin install` and dashboard.stripe.com). Add new default hosts here.
+func TestValidateClientBaseURL_AllowsDefaultHosts(t *testing.T) {
+	apiBaseURLs := []string{
+		stripe.DefaultAPIBaseURL,
+		"https://qa-api.stripe.com",
+		"https://foo-lv5r9y--api-dev.dev.stripe.me",
+		"https://foo-lv5r9y--api-iso.dev.stripe.me",
+	}
+
+	baseURLs := []string{
+		stripe.DefaultFilesAPIBaseURL,
+		"https://meter-events.stripe.com",
+	}
+	for _, apiBaseURL := range apiBaseURLs {
+		// Signed-out plugin requests go to the Dashboard host derived from the
+		// API host (dashboard.stripe.com for the default API host).
+		baseURLs = append(baseURLs, apiBaseURL, stripe.DashboardBaseURLForAPIBaseURL(apiBaseURL))
+	}
+
+	for _, baseURL := range baseURLs {
+		t.Run(baseURL, func(t *testing.T) {
+			parsed, err := url.Parse(baseURL)
+			require.NoError(t, err)
+			require.NoError(t, validateClientBaseURL(&stripe.Client{BaseURL: parsed}))
+		})
+	}
 }

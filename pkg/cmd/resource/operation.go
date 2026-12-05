@@ -44,6 +44,7 @@ type OperationCmd struct {
 	arrayFlags   map[string]*[]string
 	integerFlags map[string]*int
 	boolFlags    map[string]*bool
+	jsonFlags    map[string]*string
 }
 
 func (oc *OperationCmd) runOperationCmd(cmd *cobra.Command, args []string) error {
@@ -65,6 +66,12 @@ func (oc *OperationCmd) runOperationCmd(cmd *cobra.Command, args []string) error
 	oc.addBoolRequestParams(requestParams)
 
 	if err := oc.addArrayRequestParams(requestParams); err != nil {
+		return err
+	}
+	if err := oc.addJSONRequestParams(requestParams); err != nil {
+		return err
+	}
+	if err := oc.addIndexedRequestParams(requestParams); err != nil {
 		return err
 	}
 
@@ -169,6 +176,7 @@ func NewOperationCmd(parentCmd *cobra.Command, opSpec *OperationSpec, cfg *confi
 		stringFlags:  make(map[string]*string),
 		integerFlags: make(map[string]*int),
 		boolFlags:    make(map[string]*bool),
+		jsonFlags:    make(map[string]*string),
 	}
 	cmd := &cobra.Command{
 		Use:         opSpec.Name,
@@ -183,18 +191,25 @@ func NewOperationCmd(parentCmd *cobra.Command, opSpec *OperationSpec, cfg *confi
 		flagName := strings.ReplaceAll(prop, "_", "-")
 		desc := paramSpec.ShortDescription
 
-		switch paramSpec.Type {
-		case "array":
+		switch {
+		case isIndexTemplate(prop):
+			// Users set these through indexed flags that RegisterIndexedRequestFlags
+			// adds per invocation; the template flag itself documents the field.
+			newTypedFlag(cmd.Flags(), flagName, paramSpec.Type, desc)
+			cmd.Flags().SetAnnotation(flagName, indexTemplateAnnotation, []string{"true"})
+		case paramSpec.Type == JSONParamType:
+			operationCmd.jsonFlags[flagName] = cmd.Flags().String(flagName, "", desc)
+		case paramSpec.Type == "array":
 			operationCmd.arrayFlags[flagName] = cmd.Flags().StringArray(flagName, []string{}, desc)
-		case "string":
+		case paramSpec.Type == "string":
 			operationCmd.stringFlags[flagName] = cmd.Flags().String(flagName, "", desc)
-		case "clearable_object":
+		case paramSpec.Type == "clearable_object":
 			operationCmd.stringFlags[flagName] = cmd.Flags().String(flagName, "", desc)
-		case "number":
+		case paramSpec.Type == "number":
 			operationCmd.stringFlags[flagName] = cmd.Flags().String(flagName, "", desc)
-		case "integer":
+		case paramSpec.Type == "integer":
 			operationCmd.integerFlags[flagName] = cmd.Flags().Int(flagName, -1, desc)
-		case "boolean":
+		case paramSpec.Type == "boolean":
 			operationCmd.boolFlags[flagName] = cmd.Flags().Bool(flagName, false, desc)
 		default:
 		}
@@ -205,6 +220,9 @@ func NewOperationCmd(parentCmd *cobra.Command, opSpec *OperationSpec, cfg *confi
 		}
 		if paramSpec.MostCommon {
 			cmd.Flags().SetAnnotation(flagName, "mostcommon", []string{"true"})
+		}
+		if paramSpec.Hidden {
+			cmd.Flags().MarkHidden(flagName) //nolint:errcheck
 		}
 		if paramSpec.Format != "" {
 			cmd.Flags().SetAnnotation(flagName, "format", []string{paramSpec.Format})
@@ -283,7 +301,7 @@ func exampleValue(ps *ParamSpec) string {
 func buildExamples(cmdPath string, opSpec *OperationSpec) string {
 	var reqFields []string
 	for name, p := range opSpec.Params {
-		if p.Required {
+		if p.Required && !p.Hidden {
 			reqFields = append(reqFields, name)
 		}
 	}
@@ -298,7 +316,7 @@ func buildExamples(cmdPath string, opSpec *OperationSpec) string {
 	// depth-1 sub-fields are excluded — examples should show scalar params only.
 	var candidates []string
 	for name, p := range opSpec.Params {
-		if p.MostCommon && !strings.Contains(name, ".") && p.Type != "clearable_object" {
+		if p.MostCommon && !p.Hidden && !strings.Contains(name, ".") && p.Type != "clearable_object" {
 			candidates = append(candidates, name)
 		}
 	}

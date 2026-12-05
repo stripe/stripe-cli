@@ -73,6 +73,28 @@ func ResolveObjectSchema(s *spec.Schema) *spec.Schema {
 	return nil
 }
 
+// ResolveObjectArrayItems returns the item object schema if s is an array of objects,
+// directly or through an anyOf/oneOf branch. Returns nil otherwise.
+func ResolveObjectArrayItems(s *spec.Schema) *spec.Schema {
+	if s == nil {
+		return nil
+	}
+	if s.Type == "array" {
+		return ResolveObjectSchema(s.Items)
+	}
+	for _, sub := range s.AnyOf {
+		if items := ResolveObjectArrayItems(sub); items != nil {
+			return items
+		}
+	}
+	for _, sub := range s.OneOf {
+		if items := ResolveObjectArrayItems(sub); items != nil {
+			return items
+		}
+	}
+	return nil
+}
+
 // IsClearableObject reports whether s uses the anyOf clearable-object pattern:
 // one object branch and one empty-string-only branch. This is the Stripe v1 API
 // convention for optional nested objects that can be removed by passing "".

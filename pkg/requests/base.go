@@ -985,24 +985,39 @@ func parseJSONDataFlag(data []string) (map[string]interface{}, error) {
 	return dataFlagParams, nil
 }
 
+// setQueryParams encodes params as v2 query params: arrays repeat the key and
+// objects use deepObject keys, e.g. {"created":{"gte":"..."}} → created[gte]=...
 func setQueryParams(queryParams *url.Values, paramsMap map[string]interface{}) error {
 	for k, v := range paramsMap {
-		switch val := reflect.ValueOf(v); val.Kind() {
-		case reflect.Slice:
-			for _, vv := range v.([]interface{}) {
-				str, err := toString(vv)
-				if err != nil {
-					return err
-				}
-				queryParams.Add(k, str)
+		if err := setQueryParam(queryParams, k, v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func setQueryParam(queryParams *url.Values, key string, value interface{}) error {
+	switch v := value.(type) {
+	case map[string]interface{}:
+		for field, fieldValue := range v {
+			if err := setQueryParam(queryParams, key+"["+field+"]", fieldValue); err != nil {
+				return err
 			}
-		default:
-			str, err := toString(v)
+		}
+	case []interface{}:
+		for _, item := range v {
+			str, err := toString(item)
 			if err != nil {
 				return err
 			}
-			queryParams.Set(k, str)
+			queryParams.Add(key, str)
 		}
+	default:
+		str, err := toString(v)
+		if err != nil {
+			return err
+		}
+		queryParams.Set(key, str)
 	}
 	return nil
 }
