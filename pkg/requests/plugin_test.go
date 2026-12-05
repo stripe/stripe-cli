@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
+	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -268,4 +271,41 @@ func TestGetPluginMetadataDoesNotRetryAnonymously(t *testing.T) {
 			require.Equal(t, tt.wantExpired, IsAPIKeyExpiredError(err))
 		})
 	}
+}
+
+func TestGetPluginMetadataPrintsHeadersOnlyAtDebugLogLevel(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {
+		res.Header().Set("Request-Id", "req_123")
+		_, _ = res.Write([]byte(`{"binary_url":"https://example.test/appA/2.0.1","plugin_manifest":"manifest"}`))
+	}))
+	defer server.Close()
+
+	profile := &config.Profile{APIKey: "sk_test_1234"}
+	run := func(level log.Level) string {
+		originalLevel := log.GetLevel()
+		log.SetLevel(level)
+		defer log.SetLevel(originalLevel)
+
+		original := os.Stderr
+		r, w, err := os.Pipe()
+		require.NoError(t, err)
+		os.Stderr = w
+		defer func() { os.Stderr = original }()
+
+		_, err = GetPluginMetadata(context.Background(), server.URL, server.URL, "2020-08-27", "sk_test_1234", profile, "appA", "2.0.1", "darwin", "arm64", false)
+		require.NoError(t, err)
+		require.NoError(t, w.Close())
+		out, err := io.ReadAll(r)
+		require.NoError(t, err)
+		return string(out)
+	}
+
+	require.Empty(t, run(log.InfoLevel))
+
+	out := run(log.DebugLevel)
+	require.Contains(t, out, "> GET "+server.URL+"/v1/stripecli/get-plugin-metadata?")
+	require.Contains(t, out, "> Authorization: Bearer [REDACTED]\n")
+	require.Contains(t, out, "< HTTP 200\n")
+	require.Contains(t, out, "< Request-Id: req_123\n")
+	require.NotContains(t, out, "sk_test_1234")
 }

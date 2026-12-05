@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptrace"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -1264,21 +1263,6 @@ func (e *ErrPluginNotFound) Error() string {
 	return fmt.Sprintf("could not find an available release for plugin %q; check the plugin name and run 'stripe whoami' to verify the active account", e.Name)
 }
 
-// redactURL drops user info, the query string and the fragment from a download
-// URL before it appears in an error, because signed URLs carry credentials there.
-func redactURL(rawURL string) string {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return "<unparseable URL>"
-	}
-	u.User = nil
-	u.RawQuery = ""
-	u.ForceQuery = false
-	u.Fragment = ""
-	u.RawFragment = ""
-	return u.String()
-}
-
 // FetchRemoteResource returns the remote resource body.
 //
 // The context covers the body transfer, not just getting a response, because the
@@ -1301,7 +1285,11 @@ func FetchRemoteResource(ctx context.Context, rawURL string) ([]byte, error) {
 
 	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
 
-	client := &http.Client{Transport: t}
+	var transport http.RoundTripper = t
+	if stripe.DebugRequests() {
+		transport = stripe.NewVerboseDownloadTransport(t, os.Stderr)
+	}
+	client := &http.Client{Transport: transport}
 
 	resp, err := client.Do(req)
 
@@ -1315,7 +1303,7 @@ func FetchRemoteResource(ctx context.Context, rawURL string) ([]byte, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, errorcategory.With(&remoteResourceNotFoundError{URL: redactURL(rawURL)}, errorcategory.API)
+		return nil, errorcategory.With(&remoteResourceNotFoundError{URL: stripe.RedactURL(rawURL)}, errorcategory.API)
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		// A 4xx means the server refused the request (an expired signed URL, a bucket
@@ -1324,7 +1312,7 @@ func FetchRemoteResource(ctx context.Context, rawURL string) ([]byte, error) {
 		if resp.StatusCode >= http.StatusBadRequest && resp.StatusCode < http.StatusInternalServerError {
 			category = errorcategory.API
 		}
-		return nil, errorcategory.Errorf(category, "failed to download %s: HTTP %s", redactURL(rawURL), resp.Status)
+		return nil, errorcategory.Errorf(category, "failed to download %s: HTTP %s", stripe.RedactURL(rawURL), resp.Status)
 	}
 
 	body, err := io.ReadAll(resp.Body)
