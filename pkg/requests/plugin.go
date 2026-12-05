@@ -100,6 +100,7 @@ func GetPluginMetadata(ctx context.Context, apiBaseURL, dashboardBaseURL, apiVer
 		Profile:        profile,
 		Method:         http.MethodGet,
 		SuppressOutput: true,
+		ShowHeaders:    stripe.DebugRequests(),
 		APIBaseURL:     metadataBaseURL,
 	}
 
@@ -145,6 +146,7 @@ func retryPluginMetadataAnonymously(ctx context.Context, apiBaseURL, dashboardBa
 	base := &Base{
 		Method:         http.MethodGet,
 		SuppressOutput: true,
+		ShowHeaders:    stripe.DebugRequests(),
 		APIBaseURL:     getPluginEndpointBaseURL("", apiBaseURL, dashboardBaseURL),
 	}
 	params := &RequestParameters{
@@ -237,6 +239,7 @@ func GetPluginList(ctx context.Context, apiBaseURL, dashboardBaseURL, apiVersion
 		Profile:        profile,
 		Method:         http.MethodGet,
 		SuppressOutput: true,
+		ShowHeaders:    stripe.DebugRequests(),
 		APIBaseURL:     listBaseURL,
 	}
 

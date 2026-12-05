@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	log "github.com/sirupsen/logrus"
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -1971,4 +1972,35 @@ func captureStderr(t *testing.T, fn func()) string {
 	_, err = buf.ReadFrom(r)
 	require.NoError(t, err)
 	return buf.String()
+}
+
+func TestFetchRemoteResourcePrintsHeadersOnlyAtDebugLogLevel(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {
+		res.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = res.Write([]byte("binary"))
+	}))
+	defer server.Close()
+	rawURL := server.URL + "/plugin?X-Amz-Signature=secret"
+
+	originalLevel := log.GetLevel()
+	defer log.SetLevel(originalLevel)
+
+	log.SetLevel(log.InfoLevel)
+	quiet := captureStderr(t, func() {
+		body, err := FetchRemoteResource(context.Background(), rawURL)
+		require.NoError(t, err)
+		require.Equal(t, "binary", string(body))
+	})
+	require.Empty(t, quiet)
+
+	log.SetLevel(log.DebugLevel)
+	verbose := captureStderr(t, func() {
+		body, err := FetchRemoteResource(context.Background(), rawURL)
+		require.NoError(t, err)
+		require.Equal(t, "binary", string(body))
+	})
+	require.Contains(t, verbose, "> GET "+server.URL+"/plugin\n")
+	require.Contains(t, verbose, "< HTTP 200\n")
+	require.Contains(t, verbose, "< Content-Type: application/octet-stream\n")
+	require.NotContains(t, verbose, "secret")
 }
