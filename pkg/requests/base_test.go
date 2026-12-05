@@ -1228,3 +1228,36 @@ func TestMakeRequest_AllowsDashboardBaseURL(t *testing.T) {
 	_, err := rb.MakeRequest(ctx, stripe.Credentials{}, "/ajax/stripecli/plugins_metadata", &RequestParameters{}, nil, true, nil)
 	require.ErrorIs(t, err, context.Canceled)
 }
+
+// TestValidateClientBaseURL_AllowsDefaultHosts lists every host the CLI sends
+// Base requests to on its own, without an override flag, and checks that the
+// destination check accepts each one. Tests that point commands at an httptest
+// server use loopback URLs, which every validator accepts, so they can't catch
+// a real default host being rejected (as happened to signed-out
+// `stripe plugin install` and dashboard.stripe.com). Add new default hosts here.
+func TestValidateClientBaseURL_AllowsDefaultHosts(t *testing.T) {
+	apiBaseURLs := []string{
+		stripe.DefaultAPIBaseURL,
+		"https://qa-api.stripe.com",
+		"https://foo-lv5r9y--api-dev.dev.stripe.me",
+		"https://foo-lv5r9y--api-iso.dev.stripe.me",
+	}
+
+	baseURLs := []string{
+		stripe.DefaultFilesAPIBaseURL,
+		"https://meter-events.stripe.com",
+	}
+	for _, apiBaseURL := range apiBaseURLs {
+		// Signed-out plugin requests go to the Dashboard host derived from the
+		// API host (dashboard.stripe.com for the default API host).
+		baseURLs = append(baseURLs, apiBaseURL, stripe.DashboardBaseURLForAPIBaseURL(apiBaseURL))
+	}
+
+	for _, baseURL := range baseURLs {
+		t.Run(baseURL, func(t *testing.T) {
+			parsed, err := url.Parse(baseURL)
+			require.NoError(t, err)
+			require.NoError(t, validateClientBaseURL(&stripe.Client{BaseURL: parsed}))
+		})
+	}
+}

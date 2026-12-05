@@ -40,6 +40,14 @@ Or directly:
 STRIPE_CLI_BINARY=$(pwd)/stripe go test -v ./canary/... -run "TestOffline"
 ```
 
+### Network Tests (No API Key Required)
+
+Run tests that reach Stripe's servers while signed out:
+
+```bash
+STRIPE_CLI_BINARY=$(pwd)/stripe go test -v -timeout 10m ./canary/... -run "TestNetwork"
+```
+
 ### All Tests (Requires API Key)
 
 Run all tests including API tests:
@@ -73,6 +81,14 @@ Tests that verify basic CLI functionality without network access:
 | `TestOfflineListenHelp` | `stripe listen --help` | Listen command available |
 | `TestOfflineLogsTailHelp` | `stripe logs tail --help` | Logs tail command available |
 | `TestOfflineLoginHelp` | `stripe login --help` | Login command available |
+
+### Network Tests (`TestNetwork*`)
+
+Tests that reach Stripe's servers but don't need an API key. They exercise signed-out flows, which unit tests can't fully cover because those point commands at loopback servers:
+
+| Test | Command | Validates |
+|------|---------|-----------|
+| `TestNetworkPluginInstallSignedOut` | `stripe plugin install apps` (signed out) | Signed-out plugin metadata lookup on dashboard.stripe.com and download |
 
 ### API Tests (`TestAPI*`)
 
@@ -144,7 +160,7 @@ Canary tests run automatically in GitHub Actions:
 - **Release (tag `v*`)**: Runs as a gate before release builds — all three OS builds (`build-mac`, `build-linux`, `build-windows`) depend on canary tests passing
 - **Manual dispatch**: Available via the GitHub Actions UI for ad-hoc use
 
-The workflow builds the binary for each target OS, runs offline tests (always), and runs API tests when secrets are available.
+The workflow builds the binary for each target OS, runs offline and network tests (always, including on PRs), and runs API tests when secrets are available.
 
 See `.github/workflows/canary-test.yml` for details.
 
@@ -175,13 +191,13 @@ The `testutil.SanitizeOutput()` function redacts these patterns before logging. 
 
 ### CI Secret Handling
 
-- **Offline tests**: Always run (no secrets needed)
+- **Offline and network tests**: Always run, including on PRs (no secrets needed)
 - **API tests**: Only run when secrets are available:
   - Push to master
   - Release builds (called via `workflow_call`)
   - Manual workflow_dispatch trigger
 
-Canary tests do not run on PRs. Unit tests provide coverage for PR validation.
+API tests do not run on PRs. Unit tests provide coverage for PR validation.
 
 ## Adding New Tests
 
@@ -192,9 +208,11 @@ Canary tests do not run on PRs. Unit tests provide coverage for PR validation.
    - `logs_test.go` - Log streaming tests
    - `config_test.go` - Configuration tests
    - `login_test.go` - Authentication tests
+   - `plugin_test.go` - Plugin install tests
    - `v2_api_test.go` - V2 resource/raw API tests
    - `data_reporting_test.go` - Data & reporting (analytics) commands; gated behind the `data_analytics_canary` build tag and run on a schedule (see above)
-2. Use `TestOffline` prefix for tests without API requirements
+2. Use `TestOffline` prefix for tests without network access
+   - Use `TestNetwork` prefix for tests that need network access but no API key. Clear `STRIPE_API_KEY` and set an unused `STRIPE_PROJECT_NAME` so the run stays signed out even on a machine with a stored login
 3. Use `TestAPI` prefix and call `requireAPIKey(t)` for API tests
 4. Use isolated config directories via `testutil.CreateTempConfigDir()`
 5. **Always use sanitized logging**: Use `fatalf()`, `errorf()`, and `logSanitizedf()` instead of `t.Fatalf()`, `t.Errorf()`, and `t.Logf()`
