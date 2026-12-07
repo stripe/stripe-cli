@@ -35,6 +35,7 @@ var agentClientID = map[string]string{
 	"grok":        agentsetup.ClientGrok,
 	"openclaw":    agentsetup.ClientOpenclaw,
 	"kiro":        agentsetup.ClientKiro,
+	"antigravity": agentsetup.ClientAntigravity,
 }
 
 // providerOrder is the canonical display order for known clients. Providers not
@@ -46,6 +47,7 @@ var providerOrder = []string{
 	agentsetup.ClientGrok,
 	agentsetup.ClientOpenclaw,
 	agentsetup.ClientKiro,
+	agentsetup.ClientAntigravity,
 }
 
 type agentCmd struct {
@@ -314,7 +316,10 @@ func (asc *agentSetupCmd) resolveSelection(cmd *cobra.Command, out io.Writer, de
 				fmt.Fprintf(out, "Detected %s — setting up its Stripe plugin.\n", scoped[0].DisplayName)
 				return &Selection{Agents: scoped}, "", nil
 			}
-			// The agent's binary isn't among the detected clients; fall through.
+			// Never fall through and install other clients' plugins when running
+			// inside a known agent whose CLI is not on PATH.
+			fmt.Fprintf(out, "Detected %s, but its CLI was not found on PATH. Install it or pass --client to set up another client.\n", agent)
+			return nil, "", nil
 		} else {
 			// Known agent with no Stripe plugin (e.g. Gemini CLI): install
 			// client-agnostic skills instead of another client's plugin.
@@ -873,6 +878,7 @@ Supported clients for automatic setup:
   • Grok Build    https://x.ai/build
   • OpenClaw      https://openclaw.ai
   • Kiro          https://kiro.dev/
+  • Antigravity   https://antigravity.google
 
 You can still install Stripe skills.
 `)
@@ -888,6 +894,7 @@ Supported clients for automatic setup:
   • Grok Build    https://x.ai/build
   • OpenClaw      https://openclaw.ai
   • Kiro          https://kiro.dev/
+  • Antigravity   https://antigravity.google
 
 Once a client is installed, re-run: stripe agent setup
 `)

@@ -75,7 +75,7 @@ func DetectTerminalProgram(getEnv func(string) string) string {
 // variables DetectAgentHost reads, which identify an agent surface and so imply the agent, and
 // finally to AI_AGENT and then AGENT, which some agents report through directly.
 func DetectAIAgent(getEnv func(string) string) string {
-	if getEnv("ANTIGRAVITY_CLI_ALIAS") != "" {
+	if getEnv("ANTIGRAVITY_AGENT") != "" || getEnv("ANTIGRAVITY_CLI_ALIAS") != "" {
 		return "antigravity"
 	}
 	if getEnv("CLAUDECODE") != "" {
