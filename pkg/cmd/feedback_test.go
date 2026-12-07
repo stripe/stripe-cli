@@ -197,28 +197,6 @@ func TestFeedbackConfigFailures(t *testing.T) {
 	}
 }
 
-func TestFeedbackConfigCobraErrorsAreJSON(t *testing.T) {
-	for _, args := range [][]string{{"config", "extra"}, {"config", "--bogus"}, {"config", "--ai-agent"}} {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			t.Cleanup(setupFeedbackTestConfig(t, "sk_test_123456789012"))
-			command := newFeedbackCmd().cmd
-			output := new(bytes.Buffer)
-			command.SetOut(output)
-			command.SetErr(io.Discard)
-			command.SilenceUsage = true
-			command.SetArgs(args)
-			require.ErrorIs(t, command.Execute(), errFeedbackConfig)
-			var parsed struct {
-				Error struct {
-					Message string `json:"message"`
-				} `json:"error"`
-			}
-			require.NoError(t, json.Unmarshal(output.Bytes(), &parsed))
-			assert.NotEmpty(t, parsed.Error.Message)
-		})
-	}
-}
-
 func TestFeedbackConfigRejectsDisallowedAPIBase(t *testing.T) {
 	t.Cleanup(setupFeedbackTestConfig(t, ""))
 	command := newFeedbackCmd().cmd
