@@ -92,22 +92,6 @@ Missing coverage is informational and succeeds; unreadable or invalid catalogs
 fail. Normal tests skip this opt-in report. Registered support does not guarantee
 that executing a fixture will deliver the event.
 
-For missing events, the report also separates reviewed candidate workflows from
-unknown supportability and prints workflow IDs, API/schema evidence, existing
-fixture setup patterns, and prerequisites. Candidates are offline feasibility
-hypotheses, not implemented fixtures or verified delivery. Thin event conditions
-are documented in the catalog; paired snapshot hypotheses have lower confidence
-and need independent emission checks. No automatic prefix or resource-name
-matching is used. Account entitlements, asynchronous transitions and delivery
-still need validation; unknown does not mean impossible.
-
-Maintain the small explicit assessments in
-`pkg/fixtures/trigger_supportability_test.go`, with exact event names, an
-event-specific schema condition, relevant POST paths and honest prerequisites.
-This data stays out of the production binary. Missing or changed cited evidence
-falls back to unknown; the normal tests check that the reviewed references remain
-valid without imposing any event-coverage threshold.
-
 ### Releasing
 
 To release a new version, checkout `master` and then run `make release`. It'll prompt you for a version and will then push a new tag.
