@@ -15,6 +15,8 @@ import (
 	"github.com/stripe/stripe-cli/pkg/validators"
 )
 
+var errFeedbackConfig = errorcategory.New(errorcategory.API, "feedback configuration request failed")
+
 type feedbackConfigCmd struct {
 	cmd        *cobra.Command
 	aiAgent    string
@@ -24,17 +26,48 @@ type feedbackConfigCmd struct {
 func newFeedbackConfigCmd() *feedbackConfigCmd {
 	config := &feedbackConfigCmd{}
 	config.cmd = &cobra.Command{
-		Use:    "config",
-		Args:   validators.NoArgs,
+		Use: "config",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if err := validators.NoArgs(cmd, args); err != nil {
+				return config.printJSONError(cmd, err)
+			}
+			return nil
+		},
 		Short:  "Retrieve feedback configuration as JSON",
 		Hidden: true,
-		RunE:   config.runFeedbackConfigCmd,
+		RunE:   config.runFeedbackConfigCmdJSONErrors,
 	}
+	config.cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+		return config.printJSONError(cmd, err)
+	})
 	config.cmd.Flags().StringVar(&config.aiAgent, "ai-agent", "", "AI agent to retrieve configuration for (optional; returns the default feedback configuration otherwise)")
 	config.cmd.Flags().StringVar(&config.apiBaseURL, "api-base", stripe.DefaultAPIBaseURL, "Sets the API base URL")
 	config.cmd.Flags().MarkHidden("api-base") // #nosec G104
 
 	return config
+}
+
+// runFeedbackConfigCmdJSONErrors runs the command and, on failure, writes the
+// error to stdout as {"error":{"message":"..."}}
+func (config *feedbackConfigCmd) runFeedbackConfigCmdJSONErrors(cmd *cobra.Command, args []string) error {
+	err := config.runFeedbackConfigCmd(cmd, args)
+	if err == nil || err == errFeedbackConfig { // bare sentinel: the API's JSON error body was already printed
+		return err
+	}
+
+	return config.printJSONError(cmd, err)
+}
+
+// printJSONError writes err to stdout as {"error":{"message":"..."}} and
+// returns errFeedbackConfig so Execute exits non-zero without printing again.
+func (config *feedbackConfigCmd) printJSONError(cmd *cobra.Command, err error) error {
+	out, marshalErr := json.Marshal(map[string]any{"error": map[string]string{"message": err.Error()}})
+	if marshalErr != nil {
+		return err
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), string(out))
+
+	return errFeedbackConfig
 }
 
 func (config *feedbackConfigCmd) runFeedbackConfigCmd(cmd *cobra.Command, args []string) error {
@@ -79,12 +112,12 @@ func (config *feedbackConfigCmd) runFeedbackConfigCmd(cmd *cobra.Command, args [
 	if resp.StatusCode != http.StatusOK {
 		if isJSONObject {
 			fmt.Fprintln(cmd.OutOrStdout(), string(body))
-			return errorcategory.Errorf(errorcategory.API, "failed to retrieve feedback configuration (status %d)", resp.StatusCode)
+			return errFeedbackConfig
 		}
-		return errorcategory.Errorf(errorcategory.API, "failed to retrieve feedback configuration (status %d): %s", resp.StatusCode, string(body))
+		return fmt.Errorf("%w (status %d): %s", errFeedbackConfig, resp.StatusCode, string(body))
 	}
 	if !isJSONObject {
-		return errorcategory.New(errorcategory.API, "feedback configuration response is not a JSON object")
+		return fmt.Errorf("%w: response is not a JSON object", errFeedbackConfig)
 	}
 
 	_, err = fmt.Fprintln(cmd.OutOrStdout(), string(body))

@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,7 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/stripe/stripe-cli/pkg/config"
-	"github.com/stripe/stripe-cli/pkg/errorcategory"
 	"github.com/stripe/stripe-cli/pkg/requests"
 )
 
@@ -136,45 +136,43 @@ func TestFeedbackConfigFailures(t *testing.T) {
 		name    string
 		status  int
 		body    string
-		wantErr string
 		wantOut string
 	}{
 		{
 			name:    "non-200 JSON response",
 			status:  http.StatusBadRequest,
 			body:    `{"error":"config unavailable"}`,
-			wantErr: "status 400)",
 			wantOut: `{"error":"config unavailable"}` + "\n",
 		},
 		{
 			name:    "non-200 non-JSON response",
 			status:  http.StatusBadGateway,
 			body:    `bad gateway`,
-			wantErr: "status 502): bad gateway",
+			wantOut: `{"error":{"message":"feedback configuration request failed (status 502): bad gateway"}}` + "\n",
 		},
 		{
 			name:    "malformed JSON",
 			status:  http.StatusOK,
 			body:    `{"config":`,
-			wantErr: "not a JSON object",
+			wantOut: `{"error":{"message":"feedback configuration request failed: response is not a JSON object"}}` + "\n",
 		},
 		{
 			name:    "null body",
 			status:  http.StatusOK,
 			body:    `null`,
-			wantErr: "not a JSON object",
+			wantOut: `{"error":{"message":"feedback configuration request failed: response is not a JSON object"}}` + "\n",
 		},
 		{
 			name:    "array body",
 			status:  http.StatusOK,
 			body:    `[]`,
-			wantErr: "not a JSON object",
+			wantOut: `{"error":{"message":"feedback configuration request failed: response is not a JSON object"}}` + "\n",
 		},
 		{
 			name:    "string body",
 			status:  http.StatusOK,
 			body:    `"oops"`,
-			wantErr: "not a JSON object",
+			wantOut: `{"error":{"message":"feedback configuration request failed: response is not a JSON object"}}` + "\n",
 		},
 	}
 	for _, testCase := range tests {
@@ -193,11 +191,30 @@ func TestFeedbackConfigFailures(t *testing.T) {
 			command.SilenceUsage = true
 			command.SetArgs([]string{"config", "--api-base", server.URL})
 			err := command.Execute()
-			require.ErrorContains(t, err, testCase.wantErr)
-			category, ok := errorcategory.Get(err)
-			assert.True(t, ok)
-			assert.Equal(t, errorcategory.API, category)
+			require.ErrorIs(t, err, errFeedbackConfig)
 			assert.Equal(t, testCase.wantOut, output.String())
+		})
+	}
+}
+
+func TestFeedbackConfigCobraErrorsAreJSON(t *testing.T) {
+	for _, args := range [][]string{{"config", "extra"}, {"config", "--bogus"}, {"config", "--ai-agent"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			t.Cleanup(setupFeedbackTestConfig(t, "sk_test_123456789012"))
+			command := newFeedbackCmd().cmd
+			output := new(bytes.Buffer)
+			command.SetOut(output)
+			command.SetErr(io.Discard)
+			command.SilenceUsage = true
+			command.SetArgs(args)
+			require.ErrorIs(t, command.Execute(), errFeedbackConfig)
+			var parsed struct {
+				Error struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			require.NoError(t, json.Unmarshal(output.Bytes(), &parsed))
+			assert.NotEmpty(t, parsed.Error.Message)
 		})
 	}
 }
@@ -210,8 +227,8 @@ func TestFeedbackConfigRejectsDisallowedAPIBase(t *testing.T) {
 	command.SetErr(io.Discard)
 	command.SilenceUsage = true
 	command.SetArgs([]string{"config", "--api-base", "https://example.com"})
-	require.ErrorContains(t, command.Execute(), "invalid API base URL")
-	assert.Empty(t, output.String())
+	require.ErrorIs(t, command.Execute(), errFeedbackConfig)
+	assert.Contains(t, output.String(), `{"error":{"message":"invalid API base URL`)
 }
 
 func TestFormatFeedbackFeatureAreas(t *testing.T) {

@@ -231,6 +231,8 @@ func Execute(ctx context.Context) {
 			// whoami already printed output; just exit non-zero
 		case errors.Is(err, errCommandRemoved):
 			// the shim already printed the removal guidance; just exit non-zero
+		case errors.Is(err, errFeedbackConfig):
+			// the JSON error body was already printed to stdout; just exit non-zero
 		case requests.IsAPIKeyExpiredError(err):
 			fmt.Fprintln(os.Stderr, apiKeyExpiredMessage(projectNameFlag))
 		case isMorePermissionsRequiredError(err):
