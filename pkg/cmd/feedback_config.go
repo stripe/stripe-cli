@@ -73,11 +73,17 @@ func (config *feedbackConfigCmd) runFeedbackConfigCmd(cmd *cobra.Command, args [
 	if err != nil {
 		return err
 	}
+	var obj map[string]json.RawMessage
+	isJSONObject := json.Unmarshal(body, &obj) == nil && obj != nil
+
 	if resp.StatusCode != http.StatusOK {
+		if isJSONObject {
+			fmt.Fprintln(cmd.OutOrStdout(), string(body))
+			return errorcategory.Errorf(errorcategory.API, "failed to retrieve feedback configuration (status %d)", resp.StatusCode)
+		}
 		return errorcategory.Errorf(errorcategory.API, "failed to retrieve feedback configuration (status %d): %s", resp.StatusCode, string(body))
 	}
-	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(body, &obj); err != nil || obj == nil {
+	if !isJSONObject {
 		return errorcategory.New(errorcategory.API, "feedback configuration response is not a JSON object")
 	}
 

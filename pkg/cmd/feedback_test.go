@@ -137,12 +137,20 @@ func TestFeedbackConfigFailures(t *testing.T) {
 		status  int
 		body    string
 		wantErr string
+		wantOut string
 	}{
 		{
-			name:    "non-200 response",
+			name:    "non-200 JSON response",
 			status:  http.StatusBadRequest,
 			body:    `{"error":"config unavailable"}`,
-			wantErr: `status 400): {"error":"config unavailable"}`,
+			wantErr: "status 400)",
+			wantOut: `{"error":"config unavailable"}` + "\n",
+		},
+		{
+			name:    "non-200 non-JSON response",
+			status:  http.StatusBadGateway,
+			body:    `bad gateway`,
+			wantErr: "status 502): bad gateway",
 		},
 		{
 			name:    "malformed JSON",
@@ -189,7 +197,7 @@ func TestFeedbackConfigFailures(t *testing.T) {
 			category, ok := errorcategory.Get(err)
 			assert.True(t, ok)
 			assert.Equal(t, errorcategory.API, category)
-			assert.Empty(t, output.String())
+			assert.Equal(t, testCase.wantOut, output.String())
 		})
 	}
 }
