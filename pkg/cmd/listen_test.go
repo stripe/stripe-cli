@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -356,6 +357,32 @@ func TestValidateForwardingConfig(t *testing.T) {
 			} else {
 				assert.ErrorContains(t, err, tt.wantErr)
 			}
+		})
+	}
+}
+
+func TestMissingEventSelectionGuidance(t *testing.T) {
+	for _, flag := range []string{"--forward-to", "--forward-connect-to"} {
+		t.Run(flag, func(t *testing.T) {
+			lc := newListenCmd()
+			require.NoError(t, lc.cmd.ParseFlags([]string{flag, "http://localhost:4242/webhook"}))
+			err := lc.validateFlags()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "--events, --all-snapshot, or --all-thin")
+			assert.Contains(t, err.Error(), "To forward all snapshot events, run:")
+			assert.Contains(t, err.Error(), "Replace the URL with your forwarding destination.")
+
+			// Check the command shown to the user, including its payload style.
+			lines := strings.Split(err.Error(), "\n")
+			require.Len(t, lines, 4)
+			command := strings.Fields(lines[2])
+			require.Equal(t, []string{"stripe", "listen", "--all-snapshot", "--forward-to", "http://localhost:4242/webhook"}, command)
+			replacement := newListenCmd()
+			require.NoError(t, replacement.cmd.ParseFlags(command[2:]))
+			require.NoError(t, replacement.validateFlags())
+			snapshotEvents, thinEvents := replacement.resolveEvents()
+			assert.Equal(t, []string{"*"}, snapshotEvents)
+			assert.Empty(t, thinEvents)
 		})
 	}
 }

@@ -622,7 +622,7 @@ func (lc *listenCmd) validateForwardingConfig() error {
 	// would POST every event on the account to the user's endpoint. The
 	// deprecated flags carry their own subscription, so they satisfy this too.
 	if !lc.allSnapshot && !lc.allThin && len(lc.events) == 0 && !lc.usesDeprecatedThinFlags() {
-		return errorcategory.UserInputErrorf("must specify events to forward using --events, --all-snapshot, or --all-thin")
+		return errorcategory.UserInputErrorf("must specify events to forward using --events, --all-snapshot, or --all-thin.\nTo forward all snapshot events, run:\n  stripe listen --all-snapshot --forward-to http://localhost:4242/webhook\nReplace the URL with your forwarding destination.")
 	}
 
 	// --events-from @self drops Connect events, so a Connect destination would
