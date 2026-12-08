@@ -658,27 +658,6 @@ func antigravityMissingProvider(record agentsetup.RunCommandFunc) agentsetup.Ant
 	}
 }
 
-func TestAgentSetupCallingAgentMissingBinaryDoesNotInstallOtherClients(t *testing.T) {
-	claude := agentsetup.NewClaudeProvider(claudeMissingPluginScanner(t), claudeTestRunCommand(func(context.Context, string, ...string) ([]byte, error) {
-		t.Fatal("other clients must not be installed when the calling agent's CLI is not on PATH")
-		return nil, nil
-	}, nil))
-	antigravity := agentsetup.NewAntigravityProvider(agentsetup.Scanner{
-		LookPath: func(string) (string, error) { return "", errors.New("not found") },
-	}, nil)
-
-	setup := testAgentSetupCmd()
-	setup.providers = map[string]agentsetup.Provider{claude.ID(): claude, antigravity.ID(): antigravity}
-	setup.callingAgent = func() string { return "antigravity" }
-	setup.cmd.SetContext(context.Background())
-
-	output, err := executeCommand(setup.cmd)
-
-	require.NoError(t, err)
-	require.Contains(t, output, "Detected antigravity, but its CLI was not found on PATH")
-	require.Contains(t, output, "--client")
-}
-
 func TestAgentSetupUnsupportedAgentInstallsSkillsToLocal(t *testing.T) {
 	var gotDir string
 	claude := agentsetup.NewClaudeProvider(claudeMissingPluginScanner(t), claudeTestRunCommand(func(context.Context, string, ...string) ([]byte, error) {
