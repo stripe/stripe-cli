@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -31,6 +32,8 @@ import (
 // thinEventPattern matches thin event types, which are namespaced by API
 // version (e.g. v1.billing.meter.no_meter_found, v2.core.account.created).
 var thinEventPattern = regexp.MustCompile(`^v\d+\.`)
+
+var errListenEventSelectionRequired = errorcategory.UserInputErrorf("must specify events to forward using --events, --all-snapshot, or --all-thin")
 
 const (
 	webhooksWebSocketFeature     = "webhooks"
@@ -163,6 +166,16 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 	// Validate flags before touching credentials or the network, so a bad flag
 	// combination reports itself rather than failing on something downstream.
 	if err := lc.validateFlags(); err != nil {
+		if errors.Is(err, errListenEventSelectionRequired) {
+			command := append([]string(nil), os.Args...)
+			// Insert before the positional-argument separator, if present.
+			index := slices.Index(command, "--")
+			if index == -1 {
+				index = len(command)
+			}
+			command = slices.Insert(command, index, "--all-snapshot")
+			return fmt.Errorf("%w.\nTo forward all snapshot events, run:\n  %s", err, shellquote.Join(command...))
+		}
 		return err
 	}
 
@@ -623,17 +636,7 @@ func (lc *listenCmd) validateForwardingConfig() error {
 	// would POST every event on the account to the user's endpoint. The
 	// deprecated flags carry their own subscription, so they satisfy this too.
 	if !lc.allSnapshot && !lc.allThin && len(lc.events) == 0 && !lc.usesDeprecatedThinFlags() {
-		command := []string{"stripe", "listen", "--all-snapshot"}
-		if lc.forwardURL != "" {
-			command = append(command, "--forward-to", lc.forwardURL)
-		}
-		if lc.forwardConnectURL != "" {
-			command = append(command, "--forward-connect-to", lc.forwardConnectURL)
-		}
-		if lc.eventsFrom != "" && lc.eventsFrom != eventsFromAll {
-			command = append(command, "--events-from", lc.eventsFrom)
-		}
-		return errorcategory.UserInputErrorf("must specify events to forward using --events, --all-snapshot, or --all-thin.\nTo forward all snapshot events, run:\n  %s", shellquote.Join(command...))
+		return errListenEventSelectionRequired
 	}
 
 	// --events-from @self drops Connect events, so a Connect destination would

@@ -1,12 +1,15 @@
 package cmd
 
 import (
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/kballard/go-shellquote"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/stripe/stripe-cli/pkg/errorcategory"
 )
 
 func TestIsThinEvent(t *testing.T) {
@@ -384,6 +387,14 @@ func TestMissingEventSelectionGuidance(t *testing.T) {
 			args: []string{"--forward-to", "http://localhost:9876/webhook", "--events-from", "@accounts"},
 		},
 		{
+			name: "other flags and short aliases",
+			args: []string{"--skip-update", "-f", "http://localhost:9876/webhook", "--format", "json", "--events-from", "@self"},
+		},
+		{
+			name: "positional separator",
+			args: []string{"--forward-to", "http://localhost:9876/webhook", "--"},
+		},
+		{
 			name: "shell metacharacters in URL",
 			args: []string{"--forward-to", "http://localhost:9876/webhook?first=one&second=two"},
 		},
@@ -396,8 +407,14 @@ func TestMissingEventSelectionGuidance(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			lc := newListenCmd()
 			require.NoError(t, lc.cmd.ParseFlags(tt.args))
-			err := lc.validateFlags()
+			originalArgs := os.Args
+			os.Args = append([]string{"stripe", "listen"}, tt.args...)
+			t.Cleanup(func() { os.Args = originalArgs })
+			err := lc.runListenCmd(lc.cmd, nil)
 			require.Error(t, err)
+			category, ok := errorcategory.Get(err)
+			require.True(t, ok)
+			assert.Equal(t, errorcategory.UserInput, category)
 			assert.Contains(t, err.Error(), "--events, --all-snapshot, or --all-thin")
 			assert.Contains(t, err.Error(), "To forward all snapshot events, run:")
 
@@ -407,7 +424,12 @@ func TestMissingEventSelectionGuidance(t *testing.T) {
 			require.Len(t, lines, 3)
 			command, err := shellquote.Split(strings.TrimSpace(lines[2]))
 			require.NoError(t, err)
-			wantCommand := append([]string{"stripe", "listen", "--all-snapshot"}, tt.args...)
+			wantCommand := append([]string{"stripe", "listen"}, tt.args...)
+			if tt.name == "positional separator" {
+				wantCommand = append(wantCommand[:len(wantCommand)-1], "--all-snapshot", "--")
+			} else {
+				wantCommand = append(wantCommand, "--all-snapshot")
+			}
 			require.Equal(t, wantCommand, command)
 			replacement := newListenCmd()
 			require.NoError(t, replacement.cmd.ParseFlags(command[2:]))
