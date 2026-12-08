@@ -167,11 +167,11 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 	// combination reports itself rather than failing on something downstream.
 	if err := lc.validateFlags(); err != nil {
 		if errors.Is(err, errListenEventSelectionRequired) {
-			command := append([]string(nil), os.Args...)
-			// Insert before the positional-argument separator, if present.
-			index := slices.Index(command, "--")
-			if index == -1 {
-				index = len(command)
+			command := slices.Clone(os.Args)
+			index := len(command)
+			if cmd.ArgsLenAtDash() >= 0 {
+				// listen accepts no positional arguments, so a separator is last.
+				index--
 			}
 			command = slices.Insert(command, index, "--all-snapshot")
 			return fmt.Errorf("%w.\nTo forward all snapshot events, run:\n  %s", err, shellquote.Join(command...))

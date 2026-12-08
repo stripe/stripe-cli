@@ -391,6 +391,10 @@ func TestMissingEventSelectionGuidance(t *testing.T) {
 			args: []string{"--skip-update", "-f", "http://localhost:9876/webhook", "--format", "json", "--events-from", "@self"},
 		},
 		{
+			name: "double dash as a flag value",
+			args: []string{"--forward-to", "http://localhost:9876/webhook", "--headers", "--", "--skip-update"},
+		},
+		{
 			name: "positional separator",
 			args: []string{"--forward-to", "http://localhost:9876/webhook", "--"},
 		},
@@ -436,6 +440,7 @@ func TestMissingEventSelectionGuidance(t *testing.T) {
 			require.NoError(t, replacement.validateFlags())
 			assert.Equal(t, lc.forwardURL, replacement.forwardURL)
 			assert.Equal(t, lc.forwardConnectURL, replacement.forwardConnectURL)
+			assert.Equal(t, lc.forwardHeaders, replacement.forwardHeaders)
 			assert.Equal(t, lc.eventsFrom, replacement.eventsFrom)
 			snapshotEvents, thinEvents := replacement.resolveEvents()
 			assert.Equal(t, []string{"*"}, snapshotEvents)
