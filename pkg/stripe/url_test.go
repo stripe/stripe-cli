@@ -12,8 +12,7 @@ func TestValidateAPIBaseURLWorks(t *testing.T) {
 	assert.Nil(t, ValidateAPIBaseURL("https://api.stripe.com/v2"))
 	assert.Nil(t, ValidateAPIBaseURL("https://api.stripe.com/v100"))
 	assert.Nil(t, ValidateAPIBaseURL("https://qa-api.stripe.com"))
-	assert.Nil(t, ValidateAPIBaseURL("http://foo-api-mydev.dev.stripe.me"))
-	assert.Nil(t, ValidateAPIBaseURL("https://foo-lv5r9y--api-mydev.dev.stripe.me/"))
+	assert.Nil(t, ValidateAPIBaseURL("https://foo-lv5r9y--api-dev.dev.stripe.me/"))
 	assert.Nil(t, ValidateAPIBaseURL("https://foo-lv5r9y--api-iso.dev.stripe.me"))
 	assert.Nil(t, ValidateAPIBaseURL("http://127.0.0.1"))
 	assert.Nil(t, ValidateAPIBaseURL("http://127.0.0.1:1337"))
@@ -29,8 +28,6 @@ func TestValidateAPIBaseURLWorks(t *testing.T) {
 func TestValidateDashboardBaseURLWorks(t *testing.T) {
 	assert.Nil(t, ValidateDashboardBaseURL("https://dashboard.stripe.com"))
 	assert.Nil(t, ValidateDashboardBaseURL("https://qa-dashboard.stripe.com"))
-	assert.Nil(t, ValidateDashboardBaseURL("http://foo-manage-mydev.dev.stripe.me"))
-	assert.Nil(t, ValidateDashboardBaseURL("https://foo-lv5r9y--manage-mydev.dev.stripe.me/"))
 	assert.Nil(t, ValidateDashboardBaseURL("https://foo-0-lv5r9y--manage-dashboard-proxy-mydev.dev.stripe.me/"))
 	assert.Nil(t, ValidateDashboardBaseURL("https://foo-0-lv5r9y--dashboard-dev.dev.stripe.me/"))
 	assert.Nil(t, ValidateDashboardBaseURL("https://foo-0-lv5r9y--dashboard-iso.dev.stripe.me/"))
@@ -49,7 +46,7 @@ func TestValidateFixtureAPIBaseURLWorks(t *testing.T) {
 	assert.Nil(t, ValidateFixtureAPIBaseURL("https://files.stripe.com/"))
 	assert.Nil(t, ValidateFixtureAPIBaseURL("https://meter-events.stripe.com"))
 	assert.Nil(t, ValidateFixtureAPIBaseURL("https://qa-api.stripe.com"))
-	assert.Nil(t, ValidateFixtureAPIBaseURL("https://foo-lv5r9y--api-mydev.dev.stripe.me"))
+	assert.Nil(t, ValidateFixtureAPIBaseURL("https://foo-lv5r9y--api-dev.dev.stripe.me"))
 
 	// Unlike --api-base, a fixture can't point at a local server or use plain HTTP
 	assert.ErrorIs(t, ValidateFixtureAPIBaseURL("http://127.0.0.1:1337"), errInvalidAPIBaseURL)
@@ -57,7 +54,7 @@ func TestValidateFixtureAPIBaseURLWorks(t *testing.T) {
 	assert.ErrorIs(t, ValidateFixtureAPIBaseURL("https://[::1]:1337"), errInvalidAPIBaseURL)
 	assert.ErrorIs(t, ValidateFixtureAPIBaseURL("https://localhost"), errInvalidAPIBaseURL)
 	assert.ErrorIs(t, ValidateFixtureAPIBaseURL("http://api.stripe.com"), errInvalidAPIBaseURL)
-	assert.ErrorIs(t, ValidateFixtureAPIBaseURL("http://foo-api-mydev.dev.stripe.me"), errInvalidAPIBaseURL)
+	assert.ErrorIs(t, ValidateFixtureAPIBaseURL("http://foo-lv5r9y--api-dev.dev.stripe.me"), errInvalidAPIBaseURL)
 
 	assert.ErrorIs(t, ValidateFixtureAPIBaseURL("https://example.com"), errInvalidAPIBaseURL)
 	assert.ErrorIs(t, ValidateFixtureAPIBaseURL("https://dashboard.stripe.com"), errInvalidAPIBaseURL)
@@ -128,8 +125,6 @@ func TestDashboardBaseURLForAPIBaseURLWorks(t *testing.T) {
 	assert.Equal(t, "https://dashboard.stripe.com", DashboardBaseURLForAPIBaseURL("https://api.stripe.com"))
 	assert.Equal(t, "https://dashboard.stripe.com", DashboardBaseURLForAPIBaseURL("https://api.stripe.com/v1"))
 	assert.Equal(t, "https://qa-dashboard.stripe.com", DashboardBaseURLForAPIBaseURL("https://qa-api.stripe.com"))
-	assert.Equal(t, "http://foo-manage-mydev.dev.stripe.me", DashboardBaseURLForAPIBaseURL("http://foo-api-mydev.dev.stripe.me"))
-	assert.Equal(t, "https://foo-lv5r9y--manage-mydev.dev.stripe.me", DashboardBaseURLForAPIBaseURL("https://foo-lv5r9y--api-mydev.dev.stripe.me/"))
 	assert.Equal(t, "https://foo-lv5r9y--dashboard-iso.dev.stripe.me", DashboardBaseURLForAPIBaseURL("https://foo-lv5r9y--api-iso.dev.stripe.me"))
 	assert.Equal(t, "https://foo-0-lv5r9y--dashboard-dev.dev.stripe.me", DashboardBaseURLForAPIBaseURL("https://foo-0-lv5r9y--api-dev.dev.stripe.me"))
 	assert.Equal(t, "https://foo-0-lv5r9y--dashboard-iso.dev.stripe.me", DashboardBaseURLForAPIBaseURL("https://foo-0-lv5r9y--api-iso.dev.stripe.me"))

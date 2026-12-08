@@ -22,7 +22,7 @@ const (
 	qaDashboardBaseURL      = "https://qa-dashboard.stripe.com"
 
 	// devHostSuffix matches Stripe's per-developer dev domains, e.g.
-	// foo-lv5r9y--api-mydev.dev.stripe.me
+	// foo-lv5r9y--api-dev.dev.stripe.me
 	devHostSuffix = ".dev.stripe.me"
 )
 
@@ -148,7 +148,7 @@ func DashboardBaseURLForAPIBaseURL(apiBaseURL string) string {
 	case strings.Contains(parsedBaseURL.Host, "--api-iso.dev.stripe.me"):
 		parsedBaseURL.Host = strings.Replace(parsedBaseURL.Host, "--api-iso.dev.stripe.me", "--dashboard-iso.dev.stripe.me", 1)
 	default:
-		parsedBaseURL.Host = strings.Replace(parsedBaseURL.Host, "api-", "manage-", 1)
+		parsedBaseURL.Host = strings.Replace(parsedBaseURL.Host, "api-", "dashboard-", 1)
 	}
 
 	parsedBaseURL.Path = ""
