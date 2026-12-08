@@ -981,27 +981,38 @@ func (p *Profile) bannerDisplayName(ac *ActiveContext) string {
 // process. Call this at the start of commands that make user-visible Stripe
 // API requests (resource commands, raw HTTP, fixtures, triggers).
 func (p *Profile) PrintActiveContextBanner() {
+	ac, _ := p.GetActiveContext()
+	p.PrintContextBanner(ac, "")
+}
+
+// PrintContextBanner prints ctx to stderr in the active context banner's
+// format, once per process. Use it instead of PrintActiveContextBanner when a
+// command targets a context other than the active one (e.g. a sandbox's live
+// account).
+func (p *Profile) PrintContextBanner(ctx *ActiveContext, name string) {
 	printActiveContextOnce.Do(func() {
 		uat, _ := p.GetUAT()
 		if !strings.HasPrefix(uat, "oak_") {
 			return
 		}
-		color := ansi.Color(os.Stderr)
-		ac, _ := p.GetActiveContext()
-		if ac == nil {
+		if ctx == nil {
 			return
 		}
+		color := ansi.Color(os.Stderr)
 		mode := "sandbox"
-		if ac.Livemode {
+		if ctx.Livemode {
 			mode = "live"
 		}
 
-		displayName := p.bannerDisplayName(ac)
+		displayName := name
+		if ac, _ := p.GetActiveContext(); displayName == "" && ac != nil && *ac == *ctx {
+			displayName = p.bannerDisplayName(ctx)
+		}
 		if displayName == "" {
-			fmt.Fprintf(os.Stderr, "%s Running in %s · %s\n", color.Faint("▸"), ac.AccountID, mode)
+			fmt.Fprintf(os.Stderr, "%s Running in %s · %s\n", color.Faint("▸"), ctx.AccountID, mode)
 			return
 		}
-		fmt.Fprintf(os.Stderr, "%s Running in %s · %s (%s)\n", color.Faint("▸"), displayName, mode, ac.AccountID)
+		fmt.Fprintf(os.Stderr, "%s Running in %s · %s (%s)\n", color.Faint("▸"), displayName, mode, ctx.AccountID)
 	})
 }
 

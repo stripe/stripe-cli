@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	genqlient "github.com/Khan/genqlient/graphql"
 	"github.com/spf13/cobra"
@@ -17,14 +18,16 @@ import (
 	"github.com/stripe/stripe-cli/pkg/config"
 	"github.com/stripe/stripe-cli/pkg/errorcategory"
 	"github.com/stripe/stripe-cli/pkg/graphql"
+	"github.com/stripe/stripe-cli/pkg/login"
 	"github.com/stripe/stripe-cli/pkg/requests"
 	"github.com/stripe/stripe-cli/pkg/stripe"
 	"github.com/stripe/stripe-cli/pkg/validators"
 )
 
 var (
-	newOverviewGraphQLClient   = graphql.NewClient
-	resolveOverviewCredentials = activeOverviewCredentials
+	newOverviewGraphQLClient       = graphql.NewClient
+	resolveOverviewCredentials     = activeOverviewCredentials
+	listOverviewAuthorizedAccounts = login.ListAuthorizedAccounts
 )
 
 // Error messages `stripe overview` shows.
@@ -158,6 +161,12 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 	if errors.Is(err, errOverviewNotAvailable) {
 		return overviewUnknownCommandError(cmd)
 	}
+
+	profile.PrintContextBanner(&config.ActiveContext{
+		AccountID: target.creds.OAKContext,
+		Livemode:  target.creds.Livemode(),
+	}, overviewTargetName(cmd.Context(), rootAccessBaseURL, target))
+
 	if err != nil && oc.format == "json" {
 		return err
 	}
@@ -189,8 +198,33 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 
 // overviewTarget is the account `stripe overview` reads recommendations for.
 type overviewTarget struct {
-	creds  stripe.Credentials
-	footer sandboxFooter
+	creds      stripe.Credentials
+	footer     sandboxFooter
+	forcedLive bool
+}
+
+const overviewTargetNameTimeout = 5 * time.Second
+
+// overviewTargetName returns the display name of the live account --force-live
+// reads, looked up from the accounts the OAuth session is authorized for. It
+// returns "" otherwise, or if the lookup fails, so the banner falls back to
+// the stored display name or the account ID.
+func overviewTargetName(ctx context.Context, accessBaseURL string, target overviewTarget) string {
+	if !target.forcedLive {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, overviewTargetNameTimeout)
+	defer cancel()
+	accounts, err := listOverviewAuthorizedAccounts(ctx, accessBaseURL, target.creds.Token)
+	if err != nil {
+		return ""
+	}
+	for _, a := range accounts {
+		if a.ID == target.creds.OAKContext {
+			return a.Name
+		}
+	}
+	return ""
 }
 
 // resolveOverviewTarget picks the credentials to read recommendations with: the
@@ -225,7 +259,7 @@ func (oc *overviewCmd) resolveOverviewTarget(ctx context.Context, profile *confi
 		return overviewTarget{}, errorcategory.New(errorcategory.UserInput, overviewLiveAccountNotAuthorizedMessage)
 	}
 	live := stripe.NewOAKCredentials(creds.Token, parentID, true)
-	return overviewTarget{creds: live}, nil
+	return overviewTarget{creds: live, forcedLive: true}, nil
 }
 
 func activeOverviewCredentials(profile *config.Profile) (stripe.Credentials, error) {
