@@ -48,13 +48,14 @@ type ResourceData struct {
 }
 
 type OperationData struct {
-	Name      string // operation name, e.g. "create"
-	Path      string
-	HTTPVerb  string
-	IsPreview bool
-	ServerURL string
-	VarName   string
-	Params    map[string]*resource.ParamSpec
+	Name             string // operation name, e.g. "create"
+	Path             string
+	HTTPVerb         string
+	IsPreview        bool
+	ServerURL        string
+	RequestMediaType string
+	VarName          string
+	Params           map[string]*resource.ParamSpec
 }
 
 // StripeVersionTemplateData stores the stripe version parsed from api spec
@@ -345,7 +346,8 @@ func addToTemplateData(data *TemplateData, apiNamespace ApiNamespace, nsName, re
 		}
 
 		isPreview := apiNamespace == V1PreviewNamespace || apiNamespace == V2PreviewNamespace
-		params := getOperationParams(apiNamespace, specOp, op)
+		mediaType := getMediaType(apiNamespace, specOp)
+		params := getOperationParams(mediaType, specOp, op)
 
 		serverURL := ""
 		if len(specOp.Servers) > 0 {
@@ -355,13 +357,14 @@ func addToTemplateData(data *TemplateData, apiNamespace ApiNamespace, nsName, re
 		varName := computeVarName(apiNamespace, nsName, resCmdName, subResCmdName, op.MethodName)
 
 		opData := &OperationData{
-			Name:      op.MethodName,
-			Path:      op.Path,
-			HTTPVerb:  httpString,
-			IsPreview: isPreview,
-			ServerURL: serverURL,
-			VarName:   varName,
-			Params:    params,
+			Name:             op.MethodName,
+			Path:             op.Path,
+			HTTPVerb:         httpString,
+			IsPreview:        isPreview,
+			ServerURL:        serverURL,
+			RequestMediaType: mediaType,
+			VarName:          varName,
+			Params:           params,
 		}
 
 		if hasSubResources {
@@ -376,7 +379,7 @@ func addToTemplateData(data *TemplateData, apiNamespace ApiNamespace, nsName, re
 
 // getOperationParams extracts parameter metadata from a spec operation, returning a map of
 // parameter name → ParamSpec. Parameter names use dot notation for nested fields.
-func getOperationParams(apiNamespace ApiNamespace, specOp *spec.Operation, op spec.StripeOperation) map[string]*resource.ParamSpec {
+func getOperationParams(mediaType string, specOp *spec.Operation, op spec.StripeOperation) map[string]*resource.ParamSpec {
 	params := make(map[string]*resource.ParamSpec)
 	httpString := string(op.Operation)
 
@@ -385,7 +388,6 @@ func getOperationParams(apiNamespace ApiNamespace, specOp *spec.Operation, op sp
 			return params
 		}
 
-		mediaType := getMediaType(apiNamespace)
 		requestContent := specOp.RequestBody.Content
 
 		if media, ok := requestContent[mediaType]; ok {
@@ -394,23 +396,27 @@ func getOperationParams(apiNamespace ApiNamespace, specOp *spec.Operation, op sp
 				requiredSet[req] = true
 			}
 			subResourceCandidates := make(map[string]bool)
+			var notPublic []string
+			jsonBody := mediaType == "application/json"
 
 			for propName, schema := range media.Schema.Properties {
 				if propName == "metadata" || propName == "expand" {
 					continue
 				}
 				if schema.XStripeNotPublic {
-					continue
+					notPublic = append(notPublic, propName)
 				}
 
 				if obj := gen.ResolveObjectSchema(schema); obj != nil {
-					addDenormalizedParams(params, subResourceCandidates, propName, obj, requiredSet[propName])
+					addDenormalizedParams(params, subResourceCandidates, propName, obj, requiredSet[propName], jsonBody)
 					if gen.IsClearableObject(schema) {
 						params[propName] = &resource.ParamSpec{Type: "clearable_object"}
 						for _, subName := range obj.XStripeMostCommon {
 							subResourceCandidates[propName+"."+subName] = true
 						}
 					}
+				} else if items := gen.ResolveObjectArrayItems(schema); jsonBody && items != nil {
+					addObjectArrayParams(params, propName, schema, items, requiredSet[propName])
 				} else {
 					scalarType := gen.GetType(schema)
 					if scalarType == nil {
@@ -429,6 +435,7 @@ func getOperationParams(apiNamespace ApiNamespace, specOp *spec.Operation, op sp
 			}
 
 			markMostCommon(params, subResourceCandidates, media.Schema.XStripeMostCommon)
+			hideParams(params, notPublic)
 		}
 	} else {
 		for _, param := range specOp.Parameters {
@@ -440,6 +447,12 @@ func getOperationParams(apiNamespace ApiNamespace, specOp *spec.Operation, op sp
 			}
 
 			schema := param.Schema
+			// v2 object query params are deepObject-encoded, e.g. created[gte]=...,
+			// so their fields become dotted flags like body fields do.
+			if obj := gen.ResolveObjectSchema(schema); obj != nil && strings.HasPrefix(op.Path, "/v2/") {
+				addDenormalizedParams(params, make(map[string]bool), param.Name, obj, param.Required, false)
+				continue
+			}
 			scalarType := gen.GetType(schema)
 			if scalarType == nil {
 				continue
@@ -463,7 +476,8 @@ func getOperationParams(apiNamespace ApiNamespace, specOp *spec.Operation, op sp
 // For example, a "shipping" object with scalar properties "name" and "carrier" produces
 // the keys "shipping.name" and "shipping.carrier". Nested objects recurse further:
 // "shipping.address" (object) → "shipping.address.city", "shipping.address.country", etc.
-// Arrays of objects are skipped (no CLI representation for those).
+// Arrays of objects are skipped for form-encoded bodies, which take them through
+// `-d "items[0][price]=..."`. For JSON bodies, see addObjectArrayParams.
 //
 // parentRequired indicates whether the object at prefix is itself required by its parent.
 // A nested field is only marked Required if every object in the ancestor chain is required —
@@ -475,14 +489,16 @@ func getOperationParams(apiNamespace ApiNamespace, specOp *spec.Operation, op sp
 // that are locally required within their immediate parent schema. This is used by
 // markMostCommon's depth-1 rule: if a top-level object is MostCommon, its locally-required
 // children are also surfaced. Depth-2+ keys are not added; markMostCommon never marks them.
-func addDenormalizedParams(params map[string]*resource.ParamSpec, subResourceCandidates map[string]bool, prefix string, schema *spec.Schema, parentRequired bool) {
+func addDenormalizedParams(params map[string]*resource.ParamSpec, subResourceCandidates map[string]bool, prefix string, schema *spec.Schema, parentRequired bool, jsonBody bool) {
 	for propName, propSchema := range schema.Properties {
 		key := prefix + "." + propName
 		isLocallyRequired := containsStr(schema.Required, propName)
 		isTrulyRequired := parentRequired && isLocallyRequired
 
 		if obj := gen.ResolveObjectSchema(propSchema); obj != nil {
-			addDenormalizedParams(params, subResourceCandidates, key, obj, isTrulyRequired)
+			addDenormalizedParams(params, subResourceCandidates, key, obj, isTrulyRequired, jsonBody)
+		} else if items := gen.ResolveObjectArrayItems(propSchema); jsonBody && items != nil {
+			addObjectArrayParams(params, key, propSchema, items, isTrulyRequired)
 		} else {
 			scalarType := gen.GetType(propSchema)
 			if scalarType == nil {
@@ -502,6 +518,36 @@ func addDenormalizedParams(params map[string]*resource.ParamSpec, subResourceCan
 			params[key] = ps
 		}
 	}
+}
+
+// hideParams marks the params of each named top-level property, and of its
+// nested fields, as hidden. They are x-stripeNotPublic: the API documents them
+// only to gated users, so the CLI accepts their flags but leaves them out of
+// help and examples.
+func hideParams(params map[string]*resource.ParamSpec, propNames []string) {
+	for _, propName := range propNames {
+		for key, ps := range params {
+			if key == propName || strings.HasPrefix(key, propName+".") {
+				ps.Hidden = true
+				ps.Required = false
+				ps.MostCommon = false
+			}
+		}
+	}
+}
+
+// addObjectArrayParams adds the two CLI forms of an array of objects in a JSON body:
+// a "json" param that takes the whole array (e.g. --id-numbers='[...]'), and one
+// param per item field under an index placeholder (e.g. "id_numbers.N.type"), which
+// users set with a real index such as --id-numbers.0.type. The item fields are never
+// marked Required, because the API accepts the array with any number of elements.
+func addObjectArrayParams(params map[string]*resource.ParamSpec, key string, schema *spec.Schema, items *spec.Schema, required bool) {
+	params[key] = &resource.ParamSpec{
+		Type:             resource.JSONParamType,
+		ShortDescription: gen.FirstSentence(schema.Description),
+		Required:         required,
+	}
+	addDenormalizedParams(params, map[string]bool{}, key+"."+resource.IndexPlaceholder, items, false, true)
 }
 
 // markMostCommon sets MostCommon on params, identifying parameters worth surfacing in CLI
@@ -676,12 +722,23 @@ func generateSpecFiles(data *TemplateData, outputDir string) error {
 	return os.WriteFile(filePath, formatted, 0644)
 }
 
-// getMediaType returns the content type for request bodies based on API namespace.
-func getMediaType(apiNamespace ApiNamespace) string {
-	if apiNamespace == V2Namespace || apiNamespace == V2PreviewNamespace {
-		return "application/json"
+// getMediaType selects a declared request encoding, preferring the namespace's default.
+func getMediaType(apiNamespace ApiNamespace, op *spec.Operation) string {
+	if op.RequestBody == nil {
+		return ""
 	}
-	return "application/x-www-form-urlencoded"
+	preferred := "application/x-www-form-urlencoded"
+	if apiNamespace == V2Namespace || apiNamespace == V2PreviewNamespace {
+		preferred = "application/json"
+	}
+	content := op.RequestBody.Content
+	if _, ok := content[preferred]; ok {
+		return preferred
+	}
+	if _, ok := content["multipart/form-data"]; ok {
+		return "multipart/form-data"
+	}
+	return ""
 }
 
 func parseSchemaName(name string) (string, string) {

@@ -47,12 +47,14 @@ type loginCmd struct {
 type loginListCmd struct {
 	cmd           *cobra.Command
 	accessBaseURL string
+	apiBaseURL    string
 }
 
 type loginSwitchCmd struct {
 	cmd           *cobra.Command
 	livemode      bool
 	accessBaseURL string
+	apiBaseURL    string
 }
 
 func newLoginCmd() *loginCmd {
@@ -109,7 +111,7 @@ works here too, printing a browser_url and a next_step of
   #   Step 2 – after the user approves in the browser, complete login
   stripe login --complete 'https://dashboard.stripe.com/stripecli/auth/...'`,
 		Annotations: map[string]string{
-			AIAgentHelpAnnotationKey: "  If you do not have an account, run `stripe sandbox create` instead (provisions a claimable sandbox without a browser).\n" +
+			AIAgentHelpAnnotationKey: "  If you do not have an account, run `stripe sandboxes create` instead (provisions a claimable sandbox without a browser).\n" +
 				"  Prefer setting STRIPE_API_KEY or using `--api-key` over `stripe login` for non-interactive use.\n" +
 				"  If authentication is required, run `stripe login` — in agent contexts it automatically outputs\n" +
 				"  a browser URL and a `next_step` command to complete login with user action.",
@@ -148,6 +150,8 @@ works here too, printing a browser_url and a next_step of
 	}
 	listCmd.cmd.Flags().StringVar(&listCmd.accessBaseURL, "access-base", login.DefaultAccessBaseURL, "Sets the access base URL")
 	listCmd.cmd.Flags().MarkHidden("access-base") // #nosec G104
+	listCmd.cmd.Flags().StringVar(&listCmd.apiBaseURL, "api-base", stripe.DefaultAPIBaseURL, "Sets the API base URL")
+	listCmd.cmd.Flags().MarkHidden("api-base") // #nosec G104
 
 	lc.cmd.AddCommand(listCmd.cmd)
 
@@ -162,6 +166,8 @@ works here too, printing a browser_url and a next_step of
 	switchCmd.cmd.Flags().BoolVar(&switchCmd.livemode, "live", false, "Select live mode for the given account")
 	switchCmd.cmd.Flags().StringVar(&switchCmd.accessBaseURL, "access-base", login.DefaultAccessBaseURL, "Sets the access base URL")
 	switchCmd.cmd.Flags().MarkHidden("access-base") // #nosec G104
+	switchCmd.cmd.Flags().StringVar(&switchCmd.apiBaseURL, "api-base", stripe.DefaultAPIBaseURL, "Sets the API base URL")
+	switchCmd.cmd.Flags().MarkHidden("api-base") // #nosec G104
 
 	lc.cmd.AddCommand(switchCmd.cmd)
 	return lc
@@ -185,12 +191,12 @@ func (lc *loginCmd) runLoginCmd(cmd *cobra.Command, args []string) error {
 	}
 
 	if lc.completeDevice {
-		return login.PollPendingDeviceAuth(cmd.Context(), &Config)
+		return login.PollPendingDeviceAuth(cmd.Context(), lc.apiBaseURL, &Config)
 	}
 
 	if lc.completeReauth {
 		uat, _ := Config.Profile.GetUAT()
-		return pollPendingReauth(cmd.Context(), lc.accessBaseURL, uat)
+		return pollPendingReauth(cmd.Context(), lc.accessBaseURL, lc.apiBaseURL, uat, &Config.Profile)
 	}
 
 	if lc.completeURL != "" {
@@ -210,7 +216,7 @@ func (lc *loginCmd) runLoginCmd(cmd *cobra.Command, args []string) error {
 		}
 	} else if strings.HasPrefix(uat, "oak_") {
 		// Revoke the previous OAuth session before starting a new one, same as `stripe logout`.
-		if err := revokeToken(cmd.Context(), lc.accessBaseURL); err != nil {
+		if err := revokeToken(cmd.Context(), lc.accessBaseURL, &Config.Profile); err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: token revocation failed: %s\n", err)
 		}
 		if !lc.nonInteractive {
@@ -220,7 +226,7 @@ func (lc *loginCmd) runLoginCmd(cmd *cobra.Command, args []string) error {
 
 	if lc.nonInteractive || !shouldAutoLogin(os.Getenv, term.IsTerminal(int(os.Stdin.Fd()))) {
 		if useragent.DetectAIAgent(os.Getenv) != "" {
-			fmt.Fprintln(os.Stderr, "If you do not have an account, run `stripe sandbox create` instead (provisions a claimable sandbox without a browser).")
+			fmt.Fprintln(os.Stderr, "If you do not have an account, run `stripe sandboxes create` instead (provisions a claimable sandbox without a browser).")
 		}
 		return initiateLogin(cmd.Context(), lc.dashboardBaseURL, lc.accessBaseURL, &Config)
 	}
@@ -229,7 +235,7 @@ func (lc *loginCmd) runLoginCmd(cmd *cobra.Command, args []string) error {
 		return login.InteractiveLogin(cmd.Context(), &Config)
 	}
 
-	return login.Login(cmd.Context(), lc.dashboardBaseURL, lc.accessBaseURL, &Config)
+	return login.Login(cmd.Context(), lc.dashboardBaseURL, lc.accessBaseURL, lc.apiBaseURL, &Config)
 }
 
 // sessionIsValid reports whether the current OAuth session is still usable,
@@ -239,7 +245,7 @@ func (lc *loginCmd) runLoginCmd(cmd *cobra.Command, args []string) error {
 // attempt confirms it can't be revived. It returns the token to use, which is
 // the refreshed token if a refresh occurred.
 func sessionIsValid(uat string) (string, bool) {
-	expiresAt, expErr := config.GetUATExpiresAt()
+	expiresAt, expErr := Config.Profile.GetUATExpiresAt()
 	if expErr == nil && time.Now().Before(expiresAt) {
 		return uat, true
 	}
@@ -263,7 +269,7 @@ func (lc *loginCmd) reauthorizeSession(cmd *cobra.Command, uat string) error {
 		return initiateReauth(cmd.Context(), lc.accessBaseURL, uat)
 	}
 	printAlreadyLoggedIn(cmd, lc.apiBaseURL, lc.accessBaseURL, uat)
-	return reauth(cmd.Context(), lc.accessBaseURL, uat)
+	return reauth(cmd.Context(), lc.accessBaseURL, lc.apiBaseURL, uat, &Config.Profile)
 }
 
 // printAlreadyLoggedIn prints a summary of the currently authenticated
@@ -288,7 +294,7 @@ func printAlreadyLoggedIn(cmd *cobra.Command, apiBaseURL, accessBaseURL, uat str
 		fmt.Fprintln(cmd.OutOrStdout(), "You're already logged in.")
 	}
 	if contextCount > 1 {
-		login.PrintAuthorizedContextsList(accounts)
+		login.PrintAuthorizedAccounts(cmd.Context(), apiBaseURL, &Config.Profile, uat, accounts)
 	}
 }
 
@@ -297,7 +303,7 @@ func printAlreadyLoggedIn(cmd *cobra.Command, apiBaseURL, accessBaseURL, uat str
 // the email here is a courtesy identity confirmation, not a precondition for
 // reauthorizing.
 func fetchLoginEmail(ctx context.Context, apiBaseURL, uat string) string {
-	ac, _ := config.GetActiveContext()
+	ac, _ := Config.Profile.GetActiveContext()
 	if ac == nil {
 		return ""
 	}
@@ -339,7 +345,10 @@ func (lc *loginListCmd) listLoggedInAccountsCmd(cmd *cobra.Command, args []strin
 		if err := login.ValidateAccessBaseURL(lc.accessBaseURL); err != nil {
 			return err
 		}
-		return login.PrintAuthorizedContexts(cmd.Context(), lc.accessBaseURL, uat)
+		if err := stripe.ValidateAPIBaseURL(lc.apiBaseURL); err != nil {
+			return err
+		}
+		return login.PrintAuthorizedContexts(cmd.Context(), lc.accessBaseURL, lc.apiBaseURL, uat, &Config.Profile)
 	}
 	return Config.ListProfiles()
 }
@@ -350,11 +359,14 @@ func (lc *loginSwitchCmd) switchLoggedInAccountCmd(cmd *cobra.Command, args []st
 		if err := login.ValidateAccessBaseURL(lc.accessBaseURL); err != nil {
 			return err
 		}
+		if err := stripe.ValidateAPIBaseURL(lc.apiBaseURL); err != nil {
+			return err
+		}
 		accountID := ""
 		if len(args) > 0 {
 			accountID = args[0]
 		}
-		result, err := login.SwitchContext(cmd.Context(), lc.accessBaseURL, &Config, accountID, lc.livemode)
+		result, err := login.SwitchContext(cmd.Context(), lc.accessBaseURL, lc.apiBaseURL, &Config, accountID, lc.livemode)
 		if err != nil {
 			return err
 		}

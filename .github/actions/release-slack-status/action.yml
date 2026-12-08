@@ -1,0 +1,124 @@
+name: Release Slack status
+description: >-
+  Post the release's Slack message, or update it with a new status and reply in
+  its thread. The message is built by internal/releaseapproval from the
+  first-parent commits since the previous release, so this requires the
+  repository checked out with full history and Go set up.
+
+inputs:
+  status:
+    description: The release status, one of the statuses in internal/releaseapproval.
+    required: true
+  version:
+    description: The version being released.
+    required: true
+  previous:
+    description: The latest release before this one.
+    required: true
+  ts:
+    description: >-
+      The ts of the message to update. When empty, a new message is posted and
+      its ts is returned.
+    required: false
+    default: ""
+  approver:
+    description: Who approved or rejected the release, if known.
+    required: false
+    default: ""
+  approver-group:
+    description: >-
+      The id of the Slack user group that approves releases. When set, the
+      thread reply for the waiting status mentions it.
+    required: false
+    default: ""
+  token:
+    description: A Slack bot token with the chat:write scope.
+    required: true
+  channel:
+    description: The id of the Slack channel to post in. The bot must be a member.
+    required: true
+
+outputs:
+  ts:
+    description: The ts of the release's Slack message.
+    value: ${{ steps.send.outputs.ts }}
+
+runs:
+  using: composite
+  steps:
+    - name: Send to Slack
+      id: send
+      shell: bash
+      env:
+        ACTOR: ${{ github.actor }}
+        APPROVER: ${{ inputs.approver }}
+        APPROVER_GROUP: ${{ inputs.approver-group }}
+        CHANNEL: ${{ inputs.channel }}
+        PREVIOUS: ${{ inputs.previous }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        SERVER_URL: ${{ github.server_url }}
+        SLACK_TOKEN: ${{ inputs.token }}
+        STATUS: ${{ inputs.status }}
+        TS: ${{ inputs.ts }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+
+        if [ -z "$SLACK_TOKEN" ] || [ -z "$CHANNEL" ]; then
+          echo "::warning::The Slack bot token or channel is not set; not posting to Slack"
+          exit 0
+        fi
+
+        # Prints a Slack payload for this release in the given --format.
+        payload() {
+          git log --first-parent --format=%s "$PREVIOUS..$GITHUB_SHA" \
+            | go run ./internal/releaseapproval/cmd \
+                --format "$1" \
+                --server-url "$SERVER_URL" \
+                --repository "$GITHUB_REPOSITORY" \
+                --tag "$VERSION" \
+                --previous-tag "$PREVIOUS" \
+                --commit "$GITHUB_SHA" \
+                --actor "$ACTOR" \
+                --run-url "$RUN_URL" \
+                --status "$STATUS" \
+                --approver "$APPROVER" \
+                --approver-group "$APPROVER_GROUP"
+        }
+
+        # Calls a Slack Web API method and prints the response. Slack reports
+        # errors as {"ok": false} with a 200, so check the body, not the status.
+        slack() {
+          local response
+          response="$(curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer $SLACK_TOKEN" \
+            --header 'Content-Type: application/json; charset=utf-8' \
+            --data "$2" \
+            "https://slack.com/api/$1")"
+          if [ "$(jq -r .ok <<<"$response")" != true ]; then
+            echo "::error::Slack $1 failed: $(jq -r 'if .error == "missing_scope" then "missing_scope (needed: \(.needed // "?"), provided: \(.provided // "?"))" else .error // . end' <<<"$response")" >&2
+            return 1
+          fi
+          printf '%s\n' "$response"
+        }
+
+        if [ -z "$TS" ]; then
+          message="$(payload slack | jq -c --arg channel "$CHANNEL" \
+            '. + {channel: $channel, unfurl_links: false, unfurl_media: false}')"
+          ts="$(slack chat.postMessage "$message" | jq -r .ts)"
+          echo "Posted message $ts"
+          echo "ts=$ts" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        # Editing the message does not notify anyone, so also reply in its
+        # thread, which keeps a timestamped history of the release.
+        message="$(payload slack | jq -c --arg channel "$CHANNEL" --arg ts "$TS" \
+          '. + {channel: $channel, ts: $ts}')"
+        slack chat.update "$message" > /dev/null
+        reply="$(payload slack-reply | jq -c --arg channel "$CHANNEL" --arg ts "$TS" \
+          '. + {channel: $channel, thread_ts: $ts}')"
+        slack chat.postMessage "$reply" > /dev/null
+        echo "Updated message $TS to $STATUS"
+        echo "ts=$TS" >> "$GITHUB_OUTPUT"

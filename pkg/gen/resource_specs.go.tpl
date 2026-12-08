@@ -11,6 +11,9 @@ var {{ .VarName }} = resource.OperationSpec{
 {{- if .Op.IsPreview }}
 	IsPreview: true,
 {{- end }}
+{{- if eq .Op.RequestMediaType "multipart/form-data" }}
+	RequestMediaType: {{ .Op.RequestMediaType | quote }},
+{{- end }}
 {{- if .Op.ServerURL }}
 	ServerURL: {{ .Op.ServerURL | quote }},
 {{- end }}
@@ -27,6 +30,9 @@ var {{ .VarName }} = resource.OperationSpec{
 		{{- end }}
 		{{- if $ps.MostCommon }}
 			MostCommon: true,
+		{{- end }}
+		{{- if $ps.Hidden }}
+			Hidden: true,
 		{{- end }}
 		{{- if $ps.Format }}
 			Format: {{ $ps.Format | quote }},

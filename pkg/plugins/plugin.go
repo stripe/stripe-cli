@@ -23,6 +23,8 @@ import (
 	"github.com/stripe/stripe-cli/pkg/plugins/proto"
 	"github.com/stripe/stripe-cli/pkg/requests"
 	"github.com/stripe/stripe-cli/pkg/stripe"
+	"github.com/stripe/stripe-cli/pkg/useragent"
+	cliversion "github.com/stripe/stripe-cli/pkg/version"
 
 	hclog "github.com/hashicorp/go-hclog"
 	hcplugin "github.com/hashicorp/go-plugin"
@@ -54,6 +56,15 @@ type Plugin struct {
 	Releases         []Release     `toml:"Release" json:"releases"`
 	MagicCookieValue string        `toml:"MagicCookieValue" json:"magic_cookie_value,omitempty"`
 	Commands         []CommandInfo `toml:"Command,omitempty" json:"commands,omitempty"`
+	// MinPluginVersions holds the minimum versions of other plugins the installed
+	// release declares it needs, keyed by plugin shortname. It arrives on the
+	// plugin metadata response for a single resolved release — not in the manifest,
+	// which lists many releases — and is persisted in the local plugin metadata so
+	// RunPeerPlugin can enforce it without a network request. Plugins installed
+	// before this was recorded have none, which means no requirements to enforce.
+	MinPluginVersions map[string]string `toml:"MinPluginVersions,omitempty" json:"min_plugin_versions,omitempty"`
+	// Kept only for this invocation so the post-command hint can reuse the lookup.
+	autoUpgradeCheck *autoUpgradeCheckResult
 }
 
 // PluginList contains a list of plugins
@@ -118,6 +129,9 @@ func (p *Plugin) lookUpInstalledVersion(config config.IConfig, fs afero.Fs) (str
 	if err != nil {
 		return "", err
 	}
+	if err := checkPluginStorage(config, fs, localDevPath); err != nil {
+		return "", err
+	}
 	localDevExists, err := afero.DirExists(fs, localDevPath)
 	if err != nil {
 		return "", err
@@ -138,10 +152,10 @@ func (p *Plugin) lookUpInstalledVersion(config config.IConfig, fs afero.Fs) (str
 	return filepath.Base(existingLocalPlugin[0]), nil
 }
 
-// cleanUpPluginPath empties the plugin folder except for the version specified
-func (p *Plugin) cleanUpPluginPath(config config.IConfig, fs afero.Fs, versionToKeep string) error {
+// CleanupOtherVersions removes all plugin versions except the selected release.
+func (p *Plugin) CleanupOtherVersions(config config.IConfig, fs afero.Fs, versionToKeep string) error {
 	logger := log.WithFields(log.Fields{
-		"prefix": "plugins.plugin.cleanUpPluginPath",
+		"prefix": "plugins.plugin.CleanupOtherVersions",
 	})
 	logger.Debug("Cleaning up other plugin versions...")
 
@@ -154,7 +168,15 @@ func (p *Plugin) cleanUpPluginPath(config config.IConfig, fs afero.Fs, versionTo
 		return err
 	}
 
-	afero.Walk(fs, pluginPath, filepath.WalkFunc(func(path string, info os.FileInfo, err error) error {
+	if err := checkPluginStorage(config, fs, pluginPath, filepath.Join(versionPathToKeep, p.Binary)+GetBinaryExtension()); err != nil {
+		return err
+	}
+	// Walk does not descend through a symlink root, and a symlink for the
+	// retained version must not be mistaken for an obsolete file and removed.
+	if err := fsutil.RefuseWriteThroughSymlink(fs, versionPathToKeep, pluginPath, p.Shortname); err != nil {
+		return err
+	}
+	return errorcategory.With(afero.Walk(fs, pluginPath, filepath.WalkFunc(func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -169,12 +191,15 @@ func (p *Plugin) cleanUpPluginPath(config config.IConfig, fs afero.Fs, versionTo
 			return filepath.SkipDir
 		default:
 			logger.Debugf("Removing old plugin: %s", path)
-			fs.RemoveAll(path)
+			if err := fs.RemoveAll(path); err != nil {
+				return err
+			}
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
 			return nil
 		}
-	}))
-
-	return nil
+	})), errorcategory.Filesystem)
 }
 
 // getChecksum does what it says on the tin - it returns the checksum for a specific plugin version
@@ -262,6 +287,9 @@ func (p *Plugin) IsVersionInstalled(config config.IConfig, fs afero.Fs, version 
 		return false
 	}
 	pluginBinaryPath := filepath.Join(pluginDir, p.Binary) + GetBinaryExtension()
+	if err := checkPluginStorage(config, fs, pluginBinaryPath); err != nil {
+		return false
+	}
 	_, err = fs.Stat(pluginBinaryPath)
 	return err == nil
 }
@@ -287,13 +315,33 @@ func (p *Plugin) InstalledVersion(config config.IConfig, fs afero.Fs) string {
 	return ""
 }
 
-// Install installs the plugin of the given version.
-func (p *Plugin) Install(ctx context.Context, cfg config.IConfig, fs afero.Fs, version string, apiBaseURL, dashboardBaseURL string) error {
-	return p.install(ctx, cfg, fs, version, apiBaseURL, dashboardBaseURL, "", false)
+// Install installs the plugin of the given version. hookBaseURLs carries the
+// base URL overrides the user explicitly passed, for the hooks of any
+// dependencies installed along the way; see HookBaseURLs.
+func (p *Plugin) Install(ctx context.Context, cfg config.IConfig, fs afero.Fs, version string, apiBaseURL, dashboardBaseURL string, hookBaseURLs HookBaseURLs) error {
+	chain := newInstallChain(hookBaseURLs)
+	defer chain.runDeferredHooks()
+	return p.install(ctx, cfg, fs, version, apiBaseURL, dashboardBaseURL, "", false, chain)
 }
 
-func (p *Plugin) install(ctx context.Context, cfg config.IConfig, fs afero.Fs, version string, apiBaseURL, dashboardBaseURL, resolvedBinaryURL string, skipMetadataLookup bool) error {
-	spinner := ansi.StartNewSpinner(ansi.Faint(fmt.Sprintf("installing '%s' v%s...", p.Shortname, version)), os.Stderr)
+// install downloads and persists one plugin version, after first installing any peer
+// plugins the release declares minimum versions for. chain is never nil: every
+// entry point creates one — and settles its deferred hooks — while recursive
+// dependency installs thread the enclosing chain through, which is both the
+// cycle guard and where their hooks defer. See installPluginDependencies.
+func (p *Plugin) install(ctx context.Context, cfg config.IConfig, fs afero.Fs, version string, apiBaseURL, dashboardBaseURL, resolvedBinaryURL string, skipMetadataLookup bool, chain *installChain) error {
+	if err := checkPluginStorage(cfg, fs); err != nil {
+		return err
+	}
+	chain.inFlight[p.Shortname] = version
+	// Removed on the way out so the map describes the live call chain, not every
+	// install this operation has already finished: a later sibling that declares
+	// its own floor for this plugin must have it checked against what actually
+	// landed on disk, not skipped because the name was seen once.
+	defer delete(chain.inFlight, p.Shortname)
+
+	spinnerLabel := ansi.Faint(fmt.Sprintf("installing '%s' v%s...", p.Shortname, version))
+	spinner := ansi.StartNewSpinner(spinnerLabel, os.Stderr)
 
 	creds, _ := cfg.GetProfile().ResolveCredentialsForAnyMode(false)
 	apiKey := creds.Token
@@ -321,7 +369,7 @@ func (p *Plugin) install(ctx context.Context, cfg config.IConfig, fs afero.Fs, v
 			"arch":     runtime.GOARCH,
 		}).Debug("Fetching plugin metadata for install")
 
-		pluginMetadata, err := requests.GetPluginMetadata(ctx, apiBaseURL, dashboardBaseURL, stripe.APIVersion, apiKey, cfg.GetProfile(), p.Shortname, version, runtime.GOOS, runtime.GOARCH, cfg.GetMachineUUID())
+		pluginMetadata, err := requests.GetPluginMetadata(ctx, apiBaseURL, dashboardBaseURL, stripe.APIVersion, apiKey, cfg.GetProfile(), p.Shortname, version, runtime.GOOS, runtime.GOARCH, false)
 		if err != nil {
 			// Returned rather than kept as metadataLookupErr, which surfaces further down
 			// as a missing download URL. The install fails either way -- this lookup only
@@ -344,6 +392,12 @@ func (p *Plugin) install(ctx context.Context, cfg config.IConfig, fs afero.Fs, v
 				return err
 			}
 
+			// The manifest in the response lists releases but not peer requirements;
+			// those ride on the response itself, for the one resolved release this
+			// install is about. Attached unconditionally so a release that declares
+			// none persists none, rather than inheriting whatever was on disk.
+			pluginFromMetadata.MinPluginVersions = pluginMetadata.MinPluginVersions
+
 			pluginToInstall = pluginFromMetadata
 			pluginDownloadURL = pluginMetadata.BinaryURL
 		}
@@ -357,8 +411,18 @@ func (p *Plugin) install(ctx context.Context, cfg config.IConfig, fs afero.Fs, v
 		return errorcategory.Errorf(errorcategory.API, "could not resolve download URL for plugin '%s' v%s: the plugin metadata endpoint did not return a binary URL", p.Shortname, version)
 	}
 
+	// Dependencies go in first, so a dependency that fails leaves this plugin exactly
+	// as it was: not installed, or still running its previous version.
+	if len(pluginToInstall.MinPluginVersions) > 0 {
+		ansi.StopSpinner(spinner, "", os.Stderr)
+		if err := installPluginDependencies(ctx, cfg, fs, pluginToInstall, apiBaseURL, dashboardBaseURL, chain); err != nil {
+			return err
+		}
+		spinner = ansi.StartNewSpinner(spinnerLabel, os.Stderr)
+	}
+
 	// Pull down bin, verify, and save to disk
-	if err := pluginToInstall.downloadAndSavePlugin(cfg, pluginDownloadURL, fs, version); err != nil {
+	if err := pluginToInstall.downloadAndSavePlugin(ctx, cfg, pluginDownloadURL, fs, version); err != nil {
 		ansi.StopSpinner(spinner, ansi.Faint(fmt.Sprintf("could not install plugin '%s': %s", p.Shortname, err)), os.Stderr)
 		return err
 	}
@@ -381,7 +445,10 @@ func (p *Plugin) install(ctx context.Context, cfg config.IConfig, fs afero.Fs, v
 	}
 
 	// Once the plugin is successfully downloaded, clean up other versions
-	p.cleanUpPluginPath(cfg, fs, version)
+	if err := p.CleanupOtherVersions(cfg, fs, version); err != nil {
+		ansi.StopSpinner(spinner, ansi.Faint(fmt.Sprintf("could not install plugin '%s': %s", p.Shortname, err)), os.Stderr)
+		return err
+	}
 
 	ansi.StopSpinner(spinner, "", os.Stderr)
 
@@ -390,6 +457,9 @@ func (p *Plugin) install(ctx context.Context, cfg config.IConfig, fs afero.Fs, v
 
 // Uninstall removes a plugin from the disk and from the config's installed plugins list
 func (p *Plugin) Uninstall(ctx context.Context, config config.IConfig, fs afero.Fs) error {
+	if err := checkPluginStorage(config, fs); err != nil {
+		return err
+	}
 	pluginList := config.GetInstalledPlugins()
 	pluginIdx := -1
 
@@ -443,11 +513,23 @@ func (p *Plugin) Uninstall(ctx context.Context, config config.IConfig, fs afero.
 		return err
 	}
 
+	// Last, and deliberately not part of the rollback above. The stamp only rations how
+	// often the CLI asks about upgrades, so an uninstall that has already removed the
+	// binary and the metadata has succeeded whether or not this cache goes with it --
+	// and putting a whole uninstall back because a timestamp would not delete would be
+	// far worse than leaving the timestamp.
+	if err := removeAutoUpgradeCheckStamp(config, fs, p.Shortname); err != nil {
+		log.WithFields(log.Fields{
+			"prefix": "plugins.plugin.Uninstall",
+			"plugin": p.Shortname,
+		}).Debugf("could not remove the upgrade check stamp: %s", err)
+	}
+
 	return nil
 }
 
-func (p *Plugin) downloadAndSavePlugin(config config.IConfig, pluginDownloadURL string, fs afero.Fs, version string) error {
-	body, err := FetchRemoteResource(pluginDownloadURL)
+func (p *Plugin) downloadAndSavePlugin(ctx context.Context, config config.IConfig, pluginDownloadURL string, fs afero.Fs, version string) error {
+	body, err := FetchRemoteResource(ctx, pluginDownloadURL)
 	if err != nil {
 		return err
 	}
@@ -472,6 +554,9 @@ func (p *Plugin) verifychecksumAndSavePlugin(pluginData []byte, config config.IC
 	pluginFilePath := filepath.Join(pluginDir, p.Binary)
 	pluginFilePath += GetBinaryExtension()
 
+	if err := checkPluginStorage(config, fs, pluginFilePath); err != nil {
+		return err
+	}
 	logger.Debugf("installing %s to %s...", p.Shortname, pluginFilePath)
 
 	reader := bytes.NewReader(pluginData)
@@ -492,6 +577,9 @@ func (p *Plugin) verifychecksumAndSavePlugin(pluginData []byte, config config.IC
 		return err
 	}
 
+	if err := checkPluginStorage(config, fs, pluginFilePath); err != nil {
+		return err
+	}
 	err = afero.WriteFile(fs, pluginFilePath, pluginData, 0755)
 	if err != nil {
 		logger.Debug("could not save plugin to disk")
@@ -558,6 +646,23 @@ func buildAdditionalInfo(logger *log.Entry, apiBaseURL, dashboardBaseURL, access
 	}
 }
 
+// pluginEnv returns the environment for a plugin process: the host environment followed by
+// CLI metadata that plugins use for telemetry. Later entries take precedence, so the CLI's
+// values win over any same-named variables already set in the host environment.
+func pluginEnv(config config.IConfig) []string {
+	env := append(os.Environ(),
+		fmt.Sprintf("STRIPE_CLI_USER_AGENT=%s", useragent.GetEncodedUserAgent()),
+		fmt.Sprintf("STRIPE_CLI_VERSION=%s", cliversion.Version),
+		fmt.Sprintf("STRIPE_CLI_AI_AGENT=%s", useragent.DetectAIAgent(os.Getenv)),
+	)
+
+	if accountID, err := config.GetProfile().GetAccountID(); err == nil && accountID != "" {
+		env = append(env, fmt.Sprintf("STRIPE_ACCOUNT_ID=%s", accountID))
+	}
+
+	return env
+}
+
 // dispensePluginInterface launches the plugin binary at the given installed version and
 // returns its dispensed "main" interface, which is one of Dispatcher, DispatcherGRPC, or
 // DispatcherV3 depending on the protocol version the plugin negotiates, along with the
@@ -574,12 +679,20 @@ func (p *Plugin) dispensePluginInterface(config config.IConfig, fs afero.Fs, ver
 	}
 	pluginBinaryPath := filepath.Join(pluginDir, p.Binary)
 	pluginBinaryPath += GetBinaryExtension()
+	// Resolve relative overrides before applying the plugin's working directory,
+	// so the executable launched is the same path the storage guard inspects.
+	pluginBinaryPath, err = filepath.Abs(pluginBinaryPath)
+	if err != nil {
+		return nil, nil, unsafePluginPath(pluginBinaryPath, err.Error())
+	}
 
 	cmd := exec.Command(pluginBinaryPath)
 
 	if cwd != "" {
 		cmd.Dir = cwd
 	}
+
+	cmd.Env = pluginEnv(config)
 
 	handshakeConfig, pluginSetMap := p.getPluginInterface()
 	timeout, _ := time.ParseDuration("10s")
@@ -598,6 +711,10 @@ func (p *Plugin) dispensePluginInterface(config config.IConfig, fs afero.Fs, ver
 		Logger:           pluginLogger,
 		Managed:          true,
 		StartTimeout:     timeout,
+		// pluginEnv already includes the host environment. Skipping go-plugin's own copy keeps
+		// it from being appended after (and overriding) the CLI metadata variables.
+		SkipHostEnv: true,
+		AutoMTLS:    true,
 		AllowedProtocols: []hcplugin.Protocol{
 			hcplugin.ProtocolGRPC, hcplugin.ProtocolNetRPC,
 		},
@@ -615,6 +732,35 @@ func (p *Plugin) dispensePluginInterface(config config.IConfig, fs afero.Fs, ver
 		}
 	}
 
+	// Recheck at the shared launch boundary, including explicit versions, peer
+	// plugins and lifecycle hooks. A checksum beside an unsafe binary is not trust.
+	metadataPath, err := getLocalPluginMetadataPath(config, p.Shortname)
+	if err != nil {
+		return nil, nil, err
+	}
+	launchFilesystems := []afero.Fs{fs}
+	// exec.Command always uses the OS filesystem. Check it separately only when
+	// the supplied filesystem is a different view (such as a test filesystem).
+	if _, isOS := fs.(*afero.OsFs); !isOS {
+		launchFilesystems = append(launchFilesystems, afero.NewOsFs())
+	}
+	for _, launchFS := range launchFilesystems {
+		paths := []string{pluginBinaryPath, metadataPath}
+		if _, err := launchFS.Stat(metadataPath); os.IsNotExist(err) {
+			paths = append(paths, getCachedPluginManifestPath(config))
+		}
+		if err := checkPluginStorage(config, launchFS, paths...); err != nil {
+			return nil, nil, err
+		}
+		info, err := launchFS.Stat(pluginBinaryPath)
+		if err != nil {
+			return nil, nil, unsafePluginPath(pluginBinaryPath, fmt.Sprintf("cannot inspect executable: %v", err))
+		}
+		if !info.Mode().IsRegular() {
+			return nil, nil, unsafePluginPath(pluginBinaryPath, "executable is not a regular file")
+		}
+	}
+
 	// start by launching the plugin process / binary
 	client := hcplugin.NewClient(clientConfig)
 
@@ -623,6 +769,21 @@ func (p *Plugin) dispensePluginInterface(config config.IConfig, fs afero.Fs, ver
 	if err != nil {
 		logger.Debugf("Could not connect to plugin: %s", err)
 		return nil, client, err
+	}
+
+	// go-plugin only fills in RootCAs when the plugin answers the handshake with its own
+	// certificate. A plugin built before AutoMTLS ignores the client certificate and keeps
+	// serving plaintext, and go-plugin doesn't treat that as an error: the handshake and
+	// Dispense both succeed, and the first RPC then fails its TLS handshake. That failure
+	// happens inside RunCommand, where it would be taken for an error the plugin already
+	// printed and the command would fail silently, so catch it here instead.
+	if clientConfig.TLSConfig == nil || clientConfig.TLSConfig.RootCAs == nil {
+		logger.Debug("Plugin did not negotiate AutoMTLS")
+		// The caller kills the plugin after this, and since its graceful shutdown goes over the
+		// same unusable connection, go-plugin falls back to SIGKILL and logs that as an error.
+		// The error returned here already explains the failure, so keep that noise out of it.
+		pluginLogger.SetLevel(hclog.Off)
+		return nil, client, p.autoMTLSUnsupportedError(version)
 	}
 
 	// Request the plugin's main interface
@@ -635,6 +796,19 @@ func (p *Plugin) dispensePluginInterface(config config.IConfig, fs afero.Fs, ver
 	return raw, client, nil
 }
 
+// autoMTLSUnsupportedError is returned when the plugin at version is too old to connect
+// over AutoMTLS, which the CLI requires. A local development build can't be upgraded, so it
+// is pointed at a rebuild instead.
+func (p *Plugin) autoMTLSUnsupportedError(version string) error {
+	if isLocalDevelopmentVersion(version) {
+		return errorcategory.Errorf(errorcategory.UserInput,
+			"The local development build of the %s plugin doesn't support the secure connection this version of the Stripe CLI requires. Rebuild it against the latest plugin SDK", p.Shortname)
+	}
+
+	return errorcategory.Errorf(errorcategory.UserInput,
+		"The %s plugin (v%s) is too old to connect to this version of the Stripe CLI. Run `stripe plugin upgrade %s` to update it", p.Shortname, version, p.Shortname)
+}
+
 // Run boots up the binary and then sends the command to it via RPC.
 // cwd sets the working directory for the plugin process; an empty string uses the current directory.
 // versionOverride, when non-empty, forces the plugin to run at that specific installed version,
@@ -643,7 +817,44 @@ func (p *Plugin) dispensePluginInterface(config config.IConfig, fs afero.Fs, ver
 // so it can target the same non-default environment as the CLI that launched it. They should be
 // empty unless the user explicitly passed --api-base/--dashboard-base/--access-base; an empty
 // value tells the plugin to fall back to its own default rather than the CLI's resolved default.
+//
+// When automatic updates are enabled by the user or backend default, this upgrades
+// the plugin before running it; see maybeAutoUpgrade.
 func (p *Plugin) Run(ctx context.Context, config *config.Config, fs afero.Fs, args []string, cwd string, versionOverride string, apiBaseURL, dashboardBaseURL, accessBaseURL string) error {
+	return p.run(ctx, config, fs, args, cwd, versionOverride, apiBaseURL, dashboardBaseURL, accessBaseURL, true)
+}
+
+// RunWithoutAutoUpgrade is Run for a handoff that should not spend a metadata request
+// on the auto-upgrade check. Two callers want this, for different reasons:
+//
+// Printing the plugin's own help, which the CLI hands to the plugin because the plugin
+// owns that text rather than the manifest. `--help` is a question about a command, and
+// answering it should not download and install software: someone reading help is usually
+// deciding whether to run something, or has just been told they got the flags wrong, and
+// neither is a moment for an upgrade they did not ask for.
+//
+// Running a plugin that was installed earlier in this same invocation, where the install
+// already resolved the newest release -- so a check here would spend a second request to
+// be told what the first one just said. This mirrors what run's own auto-install branch
+// does when the install happens inside it.
+//
+// Either way the upgrade is deferred, not lost: the next command that does real work on
+// an already-installed plugin makes the check.
+//
+// An install still happens here when the binary is missing, since there is nowhere else
+// for the plugin or its help text to come from.
+func (p *Plugin) RunWithoutAutoUpgrade(ctx context.Context, config *config.Config, fs afero.Fs, args []string, cwd string, versionOverride string, apiBaseURL, dashboardBaseURL, accessBaseURL string) error {
+	return p.run(ctx, config, fs, args, cwd, versionOverride, apiBaseURL, dashboardBaseURL, accessBaseURL, false)
+}
+
+// run is Run with the auto-upgrade check made optional, so that callers with nothing to
+// gain from it can leave it out. See CoreCLIHelper.RunPeerPlugin and
+// RunWithoutAutoUpgrade.
+func (p *Plugin) run(ctx context.Context, config *config.Config, fs afero.Fs, args []string, cwd string, versionOverride string, apiBaseURL, dashboardBaseURL, accessBaseURL string, allowAutoUpgrade bool) error {
+	if err := checkPluginStorage(config, fs); err != nil {
+		return err
+	}
+	p.autoUpgradeCheck = nil
 	logger := log.WithFields(log.Fields{
 		"prefix": "plugins.plugin.Run",
 	})
@@ -653,6 +864,13 @@ func (p *Plugin) Run(ctx context.Context, config *config.Config, fs afero.Fs, ar
 	switch {
 	case versionOverride != "":
 		version = versionOverride
+		pluginDir, err := p.getPluginInstallPath(config, version)
+		if err != nil {
+			return err
+		}
+		if err := checkPluginStorage(config, fs, filepath.Join(pluginDir, p.Binary)+GetBinaryExtension()); err != nil {
+			return err
+		}
 		if !p.IsVersionInstalled(config, fs, version) {
 			installed := p.InstalledVersion(config, fs)
 			hint := ""
@@ -674,14 +892,7 @@ func (p *Plugin) Run(ctx context.Context, config *config.Config, fs afero.Fs, ar
 		// before reinstalling so stale cached local metadata does not pin us to an
 		// older release.
 		if version == "" {
-			installAPIBaseURL := apiBaseURL
-			if installAPIBaseURL == "" {
-				installAPIBaseURL = stripe.DefaultAPIBaseURL
-			}
-			installDashboardBaseURL := dashboardBaseURL
-			if installDashboardBaseURL == "" {
-				installDashboardBaseURL = stripe.DashboardBaseURLForAPIBaseURL(installAPIBaseURL)
-			}
+			installAPIBaseURL, installDashboardBaseURL := resolveInstallBaseURLs(apiBaseURL, dashboardBaseURL)
 
 			resolvedPlugin, err := resolvePluginForAutoInstall(ctx, config, fs, p.Shortname, installAPIBaseURL, installDashboardBaseURL)
 			if err != nil {
@@ -690,11 +901,20 @@ func (p *Plugin) Run(ctx context.Context, config *config.Config, fs afero.Fs, ar
 
 			p = resolvedPlugin.Plugin
 			version = resolvedPlugin.Version
-			if err := resolvedPlugin.Install(ctx, config, fs, installAPIBaseURL, installDashboardBaseURL); err != nil {
+			hookBaseURLs := HookBaseURLs{APIBaseURL: apiBaseURL, DashboardBaseURL: dashboardBaseURL, AccessBaseURL: accessBaseURL}
+			if err := resolvedPlugin.Install(ctx, config, fs, installAPIBaseURL, installDashboardBaseURL, hookBaseURLs); err != nil {
 				return err
 			}
 
 			runPostInstallHook(ctx, config, fs, p, version, "", apiBaseURL, dashboardBaseURL, accessBaseURL)
+		} else if allowAutoUpgrade {
+			// Only this branch of the switch, and only when it found a version already on
+			// disk. The other two branches are asking for a specific version -- whatever
+			// the caller pinned via versionOverride, or the local dev build -- and
+			// upgrading past either of those would be answering a question nobody asked.
+			// The install just above already resolved the newest release, so checking
+			// again there would only spend a second request to be told the same thing.
+			p, version = maybeAutoUpgrade(ctx, config, fs, p, version, apiBaseURL, dashboardBaseURL, accessBaseURL)
 		}
 	}
 
@@ -715,17 +935,17 @@ func (p *Plugin) Run(ctx context.Context, config *config.Config, fs afero.Fs, ar
 	case Dispatcher:
 		logger.Debug("negotiated net/rpc with plugin process")
 		if _, err = d.RunCommand(args); err != nil {
-			return err
+			return pluginReportedError{err}
 		}
 	case DispatcherGRPC:
 		logger.Debug("negotiated gRPC with plugin process")
 		if err = d.RunCommand(buildAdditionalInfo(logger, apiBaseURL, dashboardBaseURL, accessBaseURL), args); err != nil {
-			return err
+			return pluginReportedError{err}
 		}
 	case DispatcherV3:
 		logger.Debug("negotiated gRPC with plugin process (v3)")
-		if err = d.RunCommand(buildAdditionalInfo(logger, apiBaseURL, dashboardBaseURL, accessBaseURL), args, NewCoreCLIHelper(ctx, config, fs, apiBaseURL, dashboardBaseURL, accessBaseURL)); err != nil {
-			return err
+		if err = d.RunCommand(buildAdditionalInfo(logger, apiBaseURL, dashboardBaseURL, accessBaseURL), args, NewCoreCLIHelperForPlugin(ctx, config, fs, p.Shortname, apiBaseURL, dashboardBaseURL, accessBaseURL)); err != nil {
+			return pluginReportedError{err}
 		}
 	default:
 		return errorcategory.New(errorcategory.Internal, "dispensed an unknown plugin interface")
@@ -773,7 +993,7 @@ func (p *Plugin) PostInstall(ctx context.Context, config *config.Config, fs afer
 		return nil
 	}
 
-	return d.PostInstall(buildAdditionalInfo(logger, apiBaseURL, dashboardBaseURL, accessBaseURL), version, previousVersion, NewCoreCLIHelper(ctx, config, fs, apiBaseURL, dashboardBaseURL, accessBaseURL))
+	return d.PostInstall(buildAdditionalInfo(logger, apiBaseURL, dashboardBaseURL, accessBaseURL), version, previousVersion, NewCoreCLIHelperForPlugin(ctx, config, fs, p.Shortname, apiBaseURL, dashboardBaseURL, accessBaseURL))
 }
 
 // PreUninstall calls the plugin's PreUninstall hook for the currently installed version, if
@@ -798,5 +1018,5 @@ func (p *Plugin) PreUninstall(ctx context.Context, config *config.Config, fs afe
 		return nil
 	}
 
-	return d.PreUninstall(buildAdditionalInfo(logger, apiBaseURL, dashboardBaseURL, accessBaseURL), version, NewCoreCLIHelper(ctx, config, fs, apiBaseURL, dashboardBaseURL, accessBaseURL))
+	return d.PreUninstall(buildAdditionalInfo(logger, apiBaseURL, dashboardBaseURL, accessBaseURL), version, NewCoreCLIHelperForPlugin(ctx, config, fs, p.Shortname, apiBaseURL, dashboardBaseURL, accessBaseURL))
 }

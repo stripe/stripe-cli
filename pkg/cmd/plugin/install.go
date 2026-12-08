@@ -15,11 +15,12 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/stripe/stripe-cli/pkg/ansi"
+	"github.com/stripe/stripe-cli/pkg/cmd/internal/pluginlogin"
 	"github.com/stripe/stripe-cli/pkg/cmd/plugin/postinstall"
 	"github.com/stripe/stripe-cli/pkg/config"
-	"github.com/stripe/stripe-cli/pkg/errorcategory"
 	"github.com/stripe/stripe-cli/pkg/login"
 	"github.com/stripe/stripe-cli/pkg/plugins"
 	"github.com/stripe/stripe-cli/pkg/stripe"
@@ -36,6 +37,9 @@ type InstallCmd struct {
 	apiBaseURL       string
 	dashboardBaseURL string
 	accessBaseURL    string
+	stdinIsTerminal  func() bool
+	lookupEnvFn      func(string) string
+	loginFn          func(context.Context) error
 }
 
 // NewInstallCmd creates a command for installing plugins
@@ -43,6 +47,11 @@ func NewInstallCmd(config *config.Config) *InstallCmd {
 	ic := &InstallCmd{}
 	ic.fs = afero.NewOsFs()
 	ic.cfg = config
+	ic.stdinIsTerminal = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
+	ic.lookupEnvFn = os.Getenv
+	ic.loginFn = func(ctx context.Context) error {
+		return login.Login(ctx, resolveDashboardBaseURL(ic.apiBaseURL, ic.dashboardBaseURL), ic.accessBaseURL, ic.apiBaseURL, ic.cfg)
+	}
 
 	ic.Cmd = &cobra.Command{
 		Use:   "install <plugin>",
@@ -115,54 +124,17 @@ func (ic *InstallCmd) runInstallCmd(cmd *cobra.Command, args []string) error {
 	isLatest := len(version) == 0
 	resolvedPlugin, err := plugins.ResolvePluginForInstall(cmd.Context(), ic.cfg, ic.fs, pluginName, version, ic.apiBaseURL, dashboardBaseURL)
 	if err != nil {
-		// Reported before the branches below, which read every other failure as
-		// possibly an authentication problem and offer to log in. Logging in cannot
-		// make this CLI new enough to run the release, so prompting for it would send
-		// the user somewhere that never resolves.
-		var requiresNewerCLI *plugins.ErrPluginRequiresNewerCLI
-		if errors.As(err, &requiresNewerCLI) {
+		if !errors.Is(err, validators.ErrAPIKeyNotConfigured) {
 			return err
 		}
-
-		var pluginNotFound *plugins.ErrPluginNotFound
-		if errors.As(err, &pluginNotFound) {
-			accountID, aErr := ic.cfg.GetProfile().GetAccountID()
-			if aErr != nil || accountID == "" {
-				fmt.Printf("No plugin named %q found. If this is a private plugin, you must be logged in to install it.\n\n", pluginName)
-				fmt.Print("Press Enter to run 'stripe login', or type anything to cancel")
-				var input string
-				fmt.Fscanln(os.Stdin, &input)
-				if input != "" {
-					return errorcategory.Errorf(errorcategory.UserInput, "login canceled")
-				}
-				if lErr := login.Login(cmd.Context(), dashboardBaseURL, ic.accessBaseURL, ic.cfg); lErr != nil {
-					return lErr
-				}
-				resolvedPlugin, err = plugins.ResolvePluginForInstall(cmd.Context(), ic.cfg, ic.fs, pluginName, version, ic.apiBaseURL, dashboardBaseURL)
-				if err != nil {
-					return errorcategory.Errorf(errorcategory.UserInput, "no plugin named %q exists", pluginName)
-				}
-			} else {
-				return errorcategory.Errorf(errorcategory.UserInput, "no plugin named %q exists", pluginName)
-			}
-		} else {
-			accountID, aErr := ic.cfg.GetProfile().GetAccountID()
-			if aErr != nil || accountID == "" {
-				fmt.Printf("You must be logged in to install the \"%s\" plugin.\n\n", pluginName)
-				fmt.Print("Press Enter to run 'stripe login', or type anything to cancel")
-				var input string
-				fmt.Fscanln(os.Stdin, &input)
-				if input != "" {
-					return errorcategory.Errorf(errorcategory.UserInput, "login canceled")
-				}
-				if lErr := login.Login(cmd.Context(), dashboardBaseURL, ic.accessBaseURL, ic.cfg); lErr != nil {
-					return lErr
-				}
-				resolvedPlugin, err = plugins.ResolvePluginForInstall(cmd.Context(), ic.cfg, ic.fs, pluginName, version, ic.apiBaseURL, dashboardBaseURL)
-			}
-			if err != nil {
-				return err
-			}
+		if loginErr := pluginlogin.Offer(pluginName, err, cmd.InOrStdin(), cmd.ErrOrStderr(),
+			pluginlogin.CanPrompt(ic.lookupEnvFn, ic.stdinIsTerminal()),
+			func() error { return ic.loginFn(cmd.Context()) }); loginErr != nil {
+			return loginErr
+		}
+		resolvedPlugin, err = plugins.ResolvePluginForInstall(cmd.Context(), ic.cfg, ic.fs, pluginName, version, ic.apiBaseURL, dashboardBaseURL)
+		if err != nil {
+			return err
 		}
 	}
 	plugin := resolvedPlugin.Plugin
@@ -170,6 +142,9 @@ func (ic *InstallCmd) runInstallCmd(cmd *cobra.Command, args []string) error {
 
 	if plugin.IsVersionInstalled(ic.cfg, ic.fs, version) {
 		if err := plugins.PersistInstalledPluginState(ic.cfg, ic.fs, *plugin); err != nil {
+			return err
+		}
+		if err := plugin.CleanupOtherVersions(ic.cfg, ic.fs, version); err != nil {
 			return err
 		}
 		if isLatest {
@@ -188,23 +163,27 @@ func (ic *InstallCmd) runInstallCmd(cmd *cobra.Command, args []string) error {
 		}).Debug("Ctrl+C received, cleaning up...")
 	})
 
-	if err := resolvedPlugin.Install(ctx, ic.cfg, ic.fs, ic.apiBaseURL, dashboardBaseURL); err != nil {
+	hookBaseURLs := plugins.HookBaseURLs{
+		APIBaseURL:       explicitFlagValue(cmd, "api-base", ic.apiBaseURL),
+		DashboardBaseURL: explicitFlagValue(cmd, "dashboard-base", ic.dashboardBaseURL),
+		AccessBaseURL:    explicitFlagValue(cmd, "access-base", ic.accessBaseURL),
+	}
+
+	if err := resolvedPlugin.Install(ctx, ic.cfg, ic.fs, ic.apiBaseURL, dashboardBaseURL, hookBaseURLs); err != nil {
 		return err
 	}
 
 	runPostInstallHook(ctx, ic.cfg, ic.fs, plugin, version, prevVersion,
-		explicitFlagValue(cmd, "api-base", ic.apiBaseURL),
-		explicitFlagValue(cmd, "dashboard-base", ic.dashboardBaseURL),
-		explicitFlagValue(cmd, "access-base", ic.accessBaseURL))
+		hookBaseURLs.APIBaseURL, hookBaseURLs.DashboardBaseURL, hookBaseURLs.AccessBaseURL)
 
 	if prevVersion != "" {
-		sendPluginLifecycleEvent(cmd.Context(), "Plugin Upgraded", version)
+		plugins.SendPluginLifecycleEvent(cmd.Context(), plugins.PluginUpgradedEvent, version)
 		fmt.Println(color.Green(fmt.Sprintf("✔ %s from v%s to v%s.", versionChangeVerb(prevVersion, version), prevVersion, version)))
 		if isLatest {
 			printUnrequestedDowngradeNote(os.Stdout, plugin.Shortname, prevVersion, version)
 		}
 	} else {
-		sendPluginLifecycleEvent(cmd.Context(), "Plugin Installed", version)
+		plugins.SendPluginLifecycleEvent(cmd.Context(), plugins.PluginInstalledEvent, version)
 		fmt.Println(color.Green(fmt.Sprintf("✔ installation of v%s complete.", version)))
 	}
 	postinstall.PrintTips(os.Stdout, plugin.Shortname)
@@ -255,18 +234,6 @@ func (ic *InstallCmd) setInstallTelemetryMetadata(ctx context.Context, pluginNam
 	if telemetryMetadata != nil {
 		telemetryMetadata.SetPluginName(pluginName)
 	}
-}
-
-// sendPluginLifecycleEvent sends a telemetry event for a plugin install, upgrade, or uninstall.
-func sendPluginLifecycleEvent(ctx context.Context, eventName, pluginVersion string) {
-	telemetryClient := stripe.GetTelemetryClient(ctx)
-	if telemetryClient == nil {
-		return
-	}
-	if m := stripe.GetEventMetadata(ctx); m != nil {
-		m.SetPluginVersion(pluginVersion)
-	}
-	telemetryClient.SendEvent(ctx, eventName, pluginVersion)
 }
 
 func withSIGTERMCancel(ctx context.Context, onCancel func()) context.Context {

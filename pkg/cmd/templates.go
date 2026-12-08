@@ -18,6 +18,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/stripe/stripe-cli/pkg/ansi"
+	"github.com/stripe/stripe-cli/pkg/cmd/resource"
 	"github.com/stripe/stripe-cli/pkg/config"
 	"github.com/stripe/stripe-cli/pkg/useragent"
 )
@@ -68,7 +69,7 @@ func WrappedRequestParamsFlagUsages(cmd *cobra.Command) string {
 	hasAnnotations := false
 
 	cmd.LocalFlags().VisitAll(func(flag *pflag.Flag) {
-		if _, ok := flag.Annotations["request"]; !ok {
+		if _, ok := flag.Annotations["request"]; !ok || flag.Hidden {
 			return
 		}
 		allFlags = append(allFlags, flag)
@@ -88,8 +89,17 @@ func WrappedRequestParamsFlagUsages(cmd *cobra.Command) string {
 	}
 
 	var sb strings.Builder
+	hasIndexedFields := false
 	for _, flag := range toRender {
 		writeFlagLine(&sb, flag, descIndent, termWidth)
+		if strings.Contains(flag.Name+".", "."+resource.IndexPlaceholder+".") {
+			hasIndexedFields = true
+		}
+	}
+	if hasIndexedFields {
+		fmt.Fprintf(&sb, "\n%s\n", ansi.Italic(fmt.Sprintf(
+			"  Set array elements field by field, replacing %s with the index (0, 1, ...), or pass the whole array as JSON.",
+			resource.IndexPlaceholder)))
 	}
 
 	// Append truncation hint when showing a subset.
@@ -123,13 +133,18 @@ func writeFlagLine(sb *strings.Builder, flag *pflag.Flag, descIndent string, ter
 		case "array":
 			fmt.Fprintf(sb, "      --%s <%s>  [can be specified multiple times]\n", flag.Name, "string")
 		case "boolean":
-			fmt.Fprintf(sb, "      --%s true|false\n", flag.Name)
+			fmt.Fprintf(sb, "      --%s[=true|false]\n", flag.Name)
 		case "clearable_object":
 			fmt.Fprintf(sb, "      --%s=\"\"  (pass empty string to remove this field)\n", flag.Name)
+		case resource.JSONParamType:
+			fmt.Fprintf(sb, "      --%s <json>\n", flag.Name)
 		default:
 			label := typeName
 			if formatVals, hasFormat := flag.Annotations["format"]; hasFormat && len(formatVals) > 0 {
 				label = formatVals[0]
+				if label == "binary" {
+					label = "file-path"
+				}
 			}
 			fmt.Fprintf(sb, "      --%s <%s>\n", flag.Name, label)
 		}
@@ -286,7 +301,7 @@ func formatAgentGuidance(cmd *cobra.Command) string {
 		sb.WriteString(extra + "\n")
 	}
 
-	fmt.Fprintf(&sb, "  If you do not have an account: run %s (provisions a claimable sandbox without a browser).\n", ansi.Bold("stripe sandbox create"))
+	fmt.Fprintf(&sb, "  If you do not have an account: run %s (provisions a claimable sandbox without a browser).\n", ansi.Bold("stripe sandboxes create"))
 	fmt.Fprintf(&sb, "  If you already have a key: use %s (or set %s).\n", ansi.Bold("--api-key"), ansi.Bold("STRIPE_API_KEY"))
 	fmt.Fprintf(&sb, "  Nested API fields use bracket flags, e.g. %s, not dotted %s.\n", ansi.Bold("--parent[child]=value"), ansi.Bold("--parent.child=value"))
 

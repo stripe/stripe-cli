@@ -59,7 +59,7 @@ func TestFormatAgentGuidance(t *testing.T) {
 	output := formatAgentGuidance(cmd)
 	require.NotEmpty(t, output)
 	assert.Contains(t, output, "[Agent guidance]")
-	assert.Contains(t, output, "stripe sandbox create")
+	assert.Contains(t, output, "stripe sandboxes create")
 	assert.Contains(t, output, "--api-key")
 	assert.Contains(t, output, "STRIPE_API_KEY")
 	assert.Contains(t, output, "stripe --map")
@@ -147,6 +147,16 @@ func TestAIAgentHelp_NotDetected(t *testing.T) {
 	assert.Empty(t, aiAgentHelp(child))
 }
 
+func TestWrappedRequestParamsFlagUsages_BooleanValues(t *testing.T) {
+	cmd := &cobra.Command{Use: "test"}
+	cmd.Flags().Bool("disabled", false, "Disable the endpoint")
+	cmd.Flags().Lookup("disabled").Annotations = map[string][]string{
+		"request": {"true"},
+		"apitype": {"boolean"},
+	}
+	require.Contains(t, WrappedRequestParamsFlagUsages(cmd), "--disabled[=true|false]")
+}
+
 func TestWrappedRequestParamsFlagUsages_FormatAnnotation(t *testing.T) {
 	cmd := &cobra.Command{Use: "create", Annotations: make(map[string]string)}
 
@@ -161,7 +171,13 @@ func TestWrappedRequestParamsFlagUsages_FormatAnnotation(t *testing.T) {
 	cmd.Flags().SetAnnotation("description", "request", []string{"true"})
 	cmd.Flags().SetAnnotation("description", "apitype", []string{"string"})
 
+	cmd.Flags().String("file", "", "")
+	cmd.Flags().SetAnnotation("file", "request", []string{"true"})
+	cmd.Flags().SetAnnotation("file", "apitype", []string{"string"})
+	cmd.Flags().SetAnnotation("file", "format", []string{"binary"})
+
 	output := WrappedRequestParamsFlagUsages(cmd)
+	assert.Contains(t, output, "--file <file-path>")
 	assert.Contains(t, output, "--created <unix-time>")
 	assert.Contains(t, output, "--description <string>")
 }
@@ -420,4 +436,20 @@ func TestUsageTemplate_NoPluginSectionsWhenNoPlugins(t *testing.T) {
 	output := root.UsageString()
 	assert.NotContains(t, output, "Installed plugins:")
 	assert.NotContains(t, output, "Available plugins:")
+}
+
+func TestWrappedRequestParamsFlagUsages_ArraysOfObjects(t *testing.T) {
+	cmd := &cobra.Command{Use: "create"}
+	for name, apiType := range map[string]string{"id-numbers": "json", "id-numbers.N.type": "string", "id-numbers.0.type": "string"} {
+		cmd.Flags().String(name, "", "")
+		cmd.Flags().SetAnnotation(name, "request", []string{"true"})
+		cmd.Flags().SetAnnotation(name, "apitype", []string{apiType})
+	}
+	cmd.Flags().Lookup("id-numbers.0.type").Hidden = true
+
+	usages := WrappedRequestParamsFlagUsages(cmd)
+	require.Contains(t, usages, "--id-numbers <json>")
+	require.Contains(t, usages, "--id-numbers.N.type <string>")
+	require.Contains(t, usages, "replacing N with the index (0, 1, ...), or pass the whole array as JSON")
+	require.NotContains(t, usages, "id-numbers.0.type")
 }

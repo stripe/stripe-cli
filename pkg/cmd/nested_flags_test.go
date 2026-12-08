@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"regexp"
 	"testing"
 
@@ -45,6 +46,31 @@ func TestReportingCreate_DottedCompressFileSuggestsDedicatedFlag(t *testing.T) {
 	assert.Contains(t, err.Error(), "unknown flag: --result_options.compress_file")
 	assert.Contains(t, err.Error(), "--compress-file")
 	assert.Contains(t, err.Error(), "--result_options[compress_file]=value")
+}
+
+func TestV2FlagErrors(t *testing.T) {
+	root := &cobra.Command{Use: "stripe", SilenceErrors: true, SilenceUsage: true}
+	root.SetFlagErrorFunc(flagErrorWithNestedAPIHint)
+	v2 := &cobra.Command{Use: "v2"}
+	core := &cobra.Command{Use: "core"}
+	accounts := &cobra.Command{Use: "accounts"}
+	accounts.AddCommand(&cobra.Command{Use: "create", RunE: func(*cobra.Command, []string) error { return nil }})
+	core.AddCommand(accounts)
+	v2.AddCommand(core)
+	root.AddCommand(v2)
+
+	// Cobra stops at "core" and fails on the flag; the missing command is the real error.
+	_, err := executeCommand(root, "v2", "core", "acounts", "create", "--location.country=IL")
+	var subcommandErr *unknownSubcommandError
+	require.True(t, errors.As(err, &subcommandErr), "got %v", err)
+	assert.Contains(t, err.Error(), `unknown command "acounts" for "stripe v2 core"`)
+	assert.Contains(t, err.Error(), "Did you mean this?\n\taccounts")
+
+	// v2 bodies have no bracket form, so point at --data instead.
+	_, err = executeCommand(root, "v2", "core", "accounts", "create", "--location.country=IL")
+	require.Error(t, err)
+	assert.Equal(t, "unknown flag: --location.country\n"+
+		`This command has no --location.country flag. Set the field with --data='{"location":{"country":"value"}}'.`, err.Error())
 }
 
 func TestAnalyticsFlagUsagesDoNotLookLikeDottedFlags(t *testing.T) {

@@ -41,6 +41,7 @@ var feedbackFeatureAreas = []string{
 	"connect",
 	"crypto",
 	"dashboard",
+	"directory",
 	"docs",
 	"identity",
 	"invoicing",
@@ -214,6 +215,10 @@ For help with your account or integration, use https://support.stripe.com`,
 }
 
 func (feedback *feedbackCmd) runFeedbackCmd(cmd *cobra.Command, args []string) error {
+	if err := stripe.ValidateAPIBaseURL(feedback.apiBaseURL); err != nil {
+		return err
+	}
+
 	creds, err := Config.Profile.ResolveCredentialsForAnyMode(false)
 	if err != nil {
 		return err

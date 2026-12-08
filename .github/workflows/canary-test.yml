@@ -57,7 +57,7 @@ jobs:
       - name: Install Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version: '1.26.5'
+          go-version: '1.27.3'
 
       - name: Build binary (production-like)
         env:
@@ -69,6 +69,14 @@ jobs:
 
       - name: Run offline canary tests
         run: go test -v -timeout 10m ./canary/... -run "TestOffline"
+        shell: bash
+        env:
+          STRIPE_CLI_BINARY: ${{ github.workspace }}/${{ matrix.binary }}
+          STRIPE_CLI_TELEMETRY_OPTOUT: "1"
+
+      - name: Run network canary tests
+        # Reach Stripe's servers without an API key, so these also run on PRs.
+        run: go test -v -timeout 10m ./canary/... -run "TestNetwork"
         shell: bash
         env:
           STRIPE_CLI_BINARY: ${{ github.workspace }}/${{ matrix.binary }}

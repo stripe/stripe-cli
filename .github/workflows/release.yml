@@ -1,16 +1,196 @@
 name: release
 
+# Run from the Actions tab (or `make release`) to release master's latest
+# commit. Nothing is tagged until the release is published: the build jobs tag
+# the commit only inside their own runners, and GitHub creates the real tag when
+# the first of them creates the GitHub release. A run that fails or is rejected
+# before then leaves nothing behind.
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Part of the latest version to increment
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+      version:
+        description: Exact version to release instead, e.g. v1.56.0 (optional)
+        type: string
+        required: false
+
+# The run page and the Actions list show this title. It can only use the inputs,
+# so a bump shows as e.g. "(patch)"; the prepare job's summary on the run page
+# and the Slack message give the exact version.
+run-name: Release ${{ inputs.version || format('({0})', inputs.bump) }} requested by @${{ github.actor }}
+
+# Two releases started at once could choose the same version.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 # No workflow-wide permissions: each job below opts in to only what it needs.
 # `contents: write` is limited to the three GoReleaser jobs that publish the
 # release, and `id-token: write` to the single job that publishes to npm.
+#
+# Every job that publishes uses the `release` environment and has the same
+# `needs`, so they all start waiting for approval at the same moment and a
+# release needs one approval.
 permissions: {}
 
 jobs:
+  # Works out what is being released, once, for every other job to use, checks
+  # it is safe to release, and summarizes it on the run page for approvers. If
+  # any check fails, nothing waits for approval and nothing is published.
+  prepare:
+    # Refuse runs started on a branch, whose copy of this workflow could have
+    # been changed. The `release` environment also only deploys from master.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # checks the Test workflow passed on the commit being released
+      contents: read # reads the tag history
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      previous: ${{ steps.version.outputs.previous }}
+      tests_url: ${{ steps.tests.outputs.url }}
+      ts: ${{ steps.slack.outputs.ts }}
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The one place the release version is decided. Every other job reads
+      # needs.prepare.outputs.version rather than the ref that started the run.
+      - name: Choose version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # The previous release is the newest vN.N.N tag.
+          previous="$(
+            git tag --list 'v*' \
+              | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } \
+              | sort -V \
+              | tail -1
+          )"
+          if [ -z "$previous" ]; then
+            echo "::error::Could not find an existing vN.N.N release"
+            exit 1
+          fi
+
+          if [ -n "$REQUESTED_VERSION" ]; then
+            version="$REQUESTED_VERSION"
+          else
+            IFS=. read -r major minor patch <<< "${previous#v}"
+            case "$BUMP" in
+              major) version="v$((major + 1)).0.0" ;;
+              minor) version="v$major.$((minor + 1)).0" ;;
+              patch) version="v$major.$minor.$((patch + 1))" ;;
+              *) echo "::error::Unknown bump: $BUMP"; exit 1 ;;
+            esac
+          fi
+
+          if ! [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Versions must look like vN.N.N, got: $version"
+            exit 1
+          fi
+          # Being newer than the latest release also means the tag is free.
+          if [ "$version" = "$previous" ] || [ "$(printf '%s\n%s\n' "$previous" "$version" | sort -V | tail -1)" != "$version" ]; then
+            echo "::error::$version must be newer than the latest release, $previous"
+            exit 1
+          fi
+          # So the pull requests listed for approval are exactly the ones being
+          # released.
+          if ! git merge-base --is-ancestor "$previous" "$GITHUB_SHA"; then
+            echo "::error::$GITHUB_SHA does not include the latest release, $previous"
+            exit 1
+          fi
+
+          echo "Releasing $version; previous release: $previous"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+      # Only master's own run counts, not a merge queue or pull request run.
+      - name: Check tests passed on master
+        id: tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          runs="$(
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?event=push&branch=master&head_sha=$GITHUB_SHA" \
+              --jq '.workflow_runs[] | select(.head_branch == "master") | "\(.status) \(.conclusion) \(.html_url)"'
+          )"
+          echo "Test runs on master for $GITHUB_SHA:"
+          echo "${runs:-none}"
+
+          # A re-run reuses its run, so one passing run is enough.
+          if passed="$(grep -m1 '^completed success ' <<<"$runs")"; then
+            echo "url=${passed##* }" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if grep -qE '^(queued|in_progress|waiting|pending|requested) ' <<<"$runs"; then
+            echo "::error::Tests are still running on master for $GITHUB_SHA; re-run this release once they pass"
+          else
+            echo "::error::Tests have not passed on master for $GITHUB_SHA; fix master before releasing"
+          fi
+          exit 1
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: 1.27.3
+          cache: false
+      # Shown on the run page while the release waits for approval, so approvers
+      # can see exactly what they are approving. Informational only, so a
+      # failure here never holds up the release.
+      - name: Summarize the release
+        continue-on-error: true
+        env:
+          ACTOR: ${{ github.actor }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SERVER_URL: ${{ github.server_url }}
+          TESTS_URL: ${{ steps.tests.outputs.url }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git log --first-parent --format=%s "$PREVIOUS..$GITHUB_SHA" \
+            | go run ./internal/releaseapproval/cmd \
+                --format markdown \
+                --server-url "$SERVER_URL" \
+                --repository "$GITHUB_REPOSITORY" \
+                --tag "$VERSION" \
+                --previous-tag "$PREVIOUS" \
+                --commit "$GITHUB_SHA" \
+                --actor "$ACTOR" \
+                --run-url "$RUN_URL" \
+                --tests-url "$TESTS_URL" \
+            >> "$GITHUB_STEP_SUMMARY"
+      # Posted once the checks above pass, while canary tests run, so a release
+      # that fails before approval is still reported. Later jobs update this
+      # message as the release progresses. Slack is informational: every Slack
+      # step continues on error, so a Slack outage never holds up a release.
+      - name: Post to Slack
+        if: github.repository == 'stripe/stripe-cli'
+        id: slack
+        continue-on-error: true
+        uses: ./.github/actions/release-slack-status
+        with:
+          status: testing
+          version: ${{ steps.version.outputs.version }}
+          previous: ${{ steps.version.outputs.previous }}
+          token: ${{ secrets.SLACK_STRIPE_CLI_RELEASES_BOT_TOKEN }}
+          channel: ${{ vars.SLACK_STRIPE_CLI_RELEASES_CHANNEL_ID }}
+
   canary-tests:
     uses: ./.github/workflows/canary-test.yml
     permissions:
@@ -20,16 +200,42 @@ jobs:
     secrets:
       STRIPE_TEST_API_KEY: ${{ secrets.STRIPE_TEST_API_KEY }}
 
-  approve-release:
-    needs: [canary-tests]
+  # The build jobs below are gated on the `release` environment, so once canary
+  # tests pass they sit waiting for a reviewer. This job shares their `needs`
+  # but has no environment, so it runs at the moment they start waiting, and
+  # mentions the approvers in the Slack thread.
+  notify-approval-needed:
+    needs: [prepare, canary-tests]
+    if: needs.prepare.outputs.ts != ''
     runs-on: ubuntu-latest
-    environment: release
-    permissions: {}
+    permissions:
+      contents: read # reads the tag history to list the release's pull requests
     steps:
-      - run: echo "Release approved, proceeding."
+      - name: Code checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: 1.27.3
+          cache: false
+      - name: Notify Slack
+        continue-on-error: true # a Slack failure should not fail a release run
+        uses: ./.github/actions/release-slack-status
+        with:
+          status: waiting
+          version: ${{ needs.prepare.outputs.version }}
+          previous: ${{ needs.prepare.outputs.previous }}
+          ts: ${{ needs.prepare.outputs.ts }}
+          approver-group: ${{ vars.SLACK_STRIPE_CLI_ENG_GROUP_ID }}
+          token: ${{ secrets.SLACK_STRIPE_CLI_RELEASES_BOT_TOKEN }}
+          channel: ${{ vars.SLACK_STRIPE_CLI_RELEASES_CHANNEL_ID }}
 
   build-mac:
-    needs: [approve-release]
+    needs: [prepare, canary-tests]
+    environment: release
     runs-on: macos-latest
     permissions:
       contents: write # GoReleaser publishes the GitHub release
@@ -55,21 +261,56 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version: 1.26.5
+          go-version: 1.27.3
           # Never restore a cache into a job that publishes release artifacts.
           cache: false
+      # GoReleaser releases the tag on HEAD. Tag the commit only in this runner:
+      # the tag reaches GitHub when GoReleaser creates the release, at
+      # target_commitish. A re-run after that fetches the real tag, which must
+      # point at the same commit.
+      - name: Tag the commit locally
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if existing="$(git rev-parse -q --verify "refs/tags/$VERSION^{commit}")"; then
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::$VERSION already tags $existing, not $GITHUB_SHA"
+              exit 1
+            fi
+            echo "$VERSION already tags $GITHUB_SHA"
+          else
+            git tag "$VERSION" "$GITHUB_SHA"
+          fi
+      - name: Generate release notes
+        uses: ./.github/actions/generate-release-notes
+        with:
+          tag: ${{ needs.prepare.outputs.version }}
+          previous-tag: ${{ needs.prepare.outputs.previous }}
+          target: ${{ github.sha }}
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release -f .goreleaser/mac.yml --clean
+          args: release -f .goreleaser/mac.yml --clean --release-notes=release-notes.md
         env:
+          STRIPE_CLI_RELEASE_SIGNING_KEY: ${{ secrets.STRIPE_CLI_RELEASE_SIGNING_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          # Signing/notarization in .goreleaser/mac.yml is gated on MACOS_SIGN_P12
+          # being set, so omitting these silently ships unsigned binaries.
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
 
   build-linux:
-    needs: [approve-release]
+    needs: [prepare, canary-tests]
+    environment: release
     runs-on: ubuntu-22.04
     permissions:
       contents: write # GoReleaser publishes the GitHub release
@@ -95,21 +336,49 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version: 1.26.5
+          go-version: 1.27.3
           # Never restore a cache into a job that publishes release artifacts.
           cache: false
+      # GoReleaser releases the tag on HEAD. Tag the commit only in this runner:
+      # the tag reaches GitHub when GoReleaser creates the release, at
+      # target_commitish. A re-run after that fetches the real tag, which must
+      # point at the same commit.
+      - name: Tag the commit locally
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if existing="$(git rev-parse -q --verify "refs/tags/$VERSION^{commit}")"; then
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::$VERSION already tags $existing, not $GITHUB_SHA"
+              exit 1
+            fi
+            echo "$VERSION already tags $GITHUB_SHA"
+          else
+            git tag "$VERSION" "$GITHUB_SHA"
+          fi
+      - name: Generate release notes
+        uses: ./.github/actions/generate-release-notes
+        with:
+          tag: ${{ needs.prepare.outputs.version }}
+          previous-tag: ${{ needs.prepare.outputs.previous }}
+          target: ${{ github.sha }}
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release -f .goreleaser/linux.yml --clean
+          args: release -f .goreleaser/linux.yml --clean --release-notes=release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STRIPE_CLI_RELEASE_SIGNING_KEY: ${{ secrets.STRIPE_CLI_RELEASE_SIGNING_KEY }}
           ARTIFACTORY_SECRET: ${{ secrets.ARTIFACTORY_SECRET }}
 
   build-windows:
-    needs: [approve-release]
+    needs: [prepare, canary-tests]
+    environment: release
     runs-on: windows-latest
     permissions:
       contents: write # GoReleaser publishes the GitHub release
@@ -135,16 +404,43 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version: 1.26.5
+          go-version: 1.27.3
           # Never restore a cache into a job that publishes release artifacts.
           cache: false
+      # GoReleaser releases the tag on HEAD. Tag the commit only in this runner:
+      # the tag reaches GitHub when GoReleaser creates the release, at
+      # target_commitish. A re-run after that fetches the real tag, which must
+      # point at the same commit.
+      - name: Tag the commit locally
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if existing="$(git rev-parse -q --verify "refs/tags/$VERSION^{commit}")"; then
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::$VERSION already tags $existing, not $GITHUB_SHA"
+              exit 1
+            fi
+            echo "$VERSION already tags $GITHUB_SHA"
+          else
+            git tag "$VERSION" "$GITHUB_SHA"
+          fi
+      - name: Generate release notes
+        uses: ./.github/actions/generate-release-notes
+        with:
+          tag: ${{ needs.prepare.outputs.version }}
+          previous-tag: ${{ needs.prepare.outputs.previous }}
+          target: ${{ github.sha }}
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release -f .goreleaser/windows.yml --clean
+          args: release -f .goreleaser/windows.yml --clean --release-notes=release-notes.md
         env:
+          STRIPE_CLI_RELEASE_SIGNING_KEY: ${{ secrets.STRIPE_CLI_RELEASE_SIGNING_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           # The GitHub App token is scoped to the stripe org and cannot create
@@ -169,16 +465,85 @@ jobs:
           VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
 
   publish-npm:
-    needs: [build-mac, build-linux, build-windows]
+    # This job runs in the `release` environment so the npm OIDC token carries
+    # the environment claim. GitHub asks for approval on each job that uses a
+    # protected environment, and only groups jobs into one approval when they
+    # are pending at the same moment. So this job has the same `needs` as the
+    # build jobs, which puts it in the same approval, and its first step waits
+    # for the builds instead of declaring them in `needs`.
+    needs: [prepare, canary-tests]
+    environment: release
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     permissions:
+      actions: read # polls this run's build jobs
       contents: read # downloads release assets
       id-token: write # required for OIDC to npm
     steps:
       - name: Code checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          fetch-depth: 0 # the Slack message lists the release's pull requests
           persist-credentials: false
+
+      # This job only starts once the release is approved, so its first steps
+      # report the approval. Like every Slack step, they never block the release.
+      - name: Set up Go
+        if: needs.prepare.outputs.ts != ''
+        id: go
+        continue-on-error: true
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: 1.27.3
+          # Never restore a cache into a job that publishes release artifacts.
+          cache: false
+      - name: Find the approver
+        if: steps.go.outcome == 'success'
+        id: approver
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          approver="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+            --jq '[.[] | select(.state == "approved") | .user.login] | unique | join(", ")')"
+          echo "approver=$approver" >> "$GITHUB_OUTPUT"
+      - name: Report the approval to Slack
+        if: steps.go.outcome == 'success'
+        continue-on-error: true
+        uses: ./.github/actions/release-slack-status
+        with:
+          status: approved
+          version: ${{ needs.prepare.outputs.version }}
+          previous: ${{ needs.prepare.outputs.previous }}
+          ts: ${{ needs.prepare.outputs.ts }}
+          approver: ${{ steps.approver.outputs.approver }}
+          token: ${{ secrets.SLACK_STRIPE_CLI_RELEASES_BOT_TOKEN }}
+          channel: ${{ vars.SLACK_STRIPE_CLI_RELEASES_CHANNEL_ID }}
+
+      - name: Wait for build jobs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          while true; do
+            # filter=latest returns the newest attempt of each job, so re-runs
+            # of failed builds are picked up.
+            if ! statuses=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
+                --jq '.jobs[] | select(.name | test("^build-(mac|linux|windows)$")) | "\(.name) \(.status) \(.conclusion)"'); then
+              echo "Failed to list jobs; retrying"
+              sleep 30
+              continue
+            fi
+            echo "$statuses"
+            if echo "$statuses" | awk '$2 == "completed" && $3 != "success" { found = 1 } END { exit !found }'; then
+              echo "::error::A build job did not succeed; not publishing to npm"
+              exit 1
+            fi
+            if [ "$(echo "$statuses" | awk '$2 == "completed" && $3 == "success"' | wc -l)" -eq 3 ]; then
+              break
+            fi
+            sleep 30
+          done
 
       - name: Set up Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -186,8 +551,10 @@ jobs:
           node-version: '24'
           package-manager-cache: false
 
-      - name: Derive version from tag
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_ENV
+      - name: Derive npm version
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: echo "VERSION=${RELEASE_VERSION#v}" >> $GITHUB_ENV
 
       - name: Download and extract platform binaries from GitHub Release
         run: node npm/scripts/fetch-binaries.js
@@ -197,7 +564,7 @@ jobs:
 
       - name: Stamp version into all package.json files
         # VERSION comes from GITHUB_ENV above; read it as a shell variable so a
-        # crafted tag name cannot expand into the command line.
+        # crafted version cannot expand into the command line.
         run: node npm/scripts/stamp-version.js "$VERSION"
 
       - name: Copy README into each package
@@ -214,3 +581,71 @@ jobs:
 
       - name: Publish wrapper package
         run: npm publish ./npm/wrapper
+
+  # Reports how the release ended on its Slack message, whatever happened.
+  report-status:
+    # notify-approval-needed is only here so this runs after it.
+    needs: [prepare, canary-tests, notify-approval-needed, build-mac, build-linux, build-windows, publish-npm]
+    if: always() && needs.prepare.outputs.ts != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # reads who approved or rejected the release
+      contents: read # reads the tag history to list the release's pull requests
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: 1.27.3
+          cache: false
+      # A rejected deployment fails the jobs waiting on it, so check the
+      # approvals for a rejection before treating a failure as a failure.
+      - name: Work out the outcome
+        id: outcome
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESULTS: >-
+            ${{ needs.canary-tests.result }}
+            ${{ needs.build-mac.result }}
+            ${{ needs.build-linux.result }}
+            ${{ needs.build-windows.result }}
+            ${{ needs.publish-npm.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! approvals="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals")"; then
+            echo "::warning::Could not read the run's approvals"
+            approvals='[]'
+          fi
+          by() {
+            jq -r --arg state "$1" '[.[] | select(.state == $state) | .user.login] | unique | join(", ")' <<<"$approvals"
+          }
+
+          echo "Job results: $RESULTS"
+          if [ "$(tr ' ' '\n' <<<"$RESULTS" | grep -cvx success || true)" -eq 0 ]; then
+            status=released approver="$(by approved)"
+          elif [ -n "$(by rejected)" ]; then
+            status=rejected approver="$(by rejected)"
+          elif grep -qw failure <<<"$RESULTS"; then
+            status=failed approver="$(by approved)"
+          else
+            status=canceled approver="$(by approved)"
+          fi
+          echo "Release $status"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "approver=$approver" >> "$GITHUB_OUTPUT"
+      - name: Report the outcome to Slack
+        continue-on-error: true # a Slack failure should not fail a release run
+        uses: ./.github/actions/release-slack-status
+        with:
+          status: ${{ steps.outcome.outputs.status }}
+          version: ${{ needs.prepare.outputs.version }}
+          previous: ${{ needs.prepare.outputs.previous }}
+          ts: ${{ needs.prepare.outputs.ts }}
+          approver: ${{ steps.outcome.outputs.approver }}
+          token: ${{ secrets.SLACK_STRIPE_CLI_RELEASES_BOT_TOKEN }}
+          channel: ${{ vars.SLACK_STRIPE_CLI_RELEASES_CHANNEL_ID }}

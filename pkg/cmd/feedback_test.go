@@ -76,6 +76,7 @@ func TestFeedbackHelpCommunicatesParametersAndFeatureOptions(t *testing.T) {
 	assert.Contains(t, output, "Feature options:")
 	assert.Greater(t, strings.Index(output, "Feature options:"), strings.Index(output, "Flags:"))
 	assert.Contains(t, output, "apps")
+	assert.Contains(t, output, "directory")
 	assert.Contains(t, output, "skills")
 	assert.Regexp(t, `(?m)^  \S+\s{2,}\S+\s{2,}\S+$`, output)
 	assert.True(t, sort.StringsAreSorted(feedbackFeatureAreas))
@@ -208,10 +209,10 @@ func TestFeedbackNonInteractiveValidation(t *testing.T) {
 			cleanup := setupFeedbackTestConfig(t, feedbackInput.apiKey)
 			defer cleanup()
 
-			// ".invalid" never resolves (RFC 2606), so a bug that skipped
-			// validation and actually dialed out would fail on a DNS error
-			// here rather than silently passing.
-			feedbackCommand := newTestFeedbackCmd("http://example.invalid")
+			// Nothing listens on port 1, so a bug that skipped validation and
+			// actually dialed out would fail on a connection error here
+			// rather than silently passing.
+			feedbackCommand := newTestFeedbackCmd("http://127.0.0.1:1")
 			feedbackInput.applyTo(feedbackCommand)
 
 			err := runFeedback(feedbackCommand)
@@ -235,7 +236,7 @@ func TestFeedbackSubmit(t *testing.T) {
 			name: "sends expected request",
 			setup: func() feedbackCase {
 				feedbackInput := validFeedbackCase()
-				feedbackInput.feature = "cli"
+				feedbackInput.feature = "directory"
 				feedbackInput.context = "testing the feedback command"
 				return feedbackInput
 			},
@@ -245,7 +246,7 @@ func TestFeedbackSubmit(t *testing.T) {
 				assert.Equal(t, "this is a test feedback message", request.FormValue("message"))
 				assert.Equal(t, "cli", request.FormValue("channel"))
 				assert.Equal(t, "human", request.FormValue("actor"))
-				assert.Equal(t, "cli", request.FormValue("feature_area"))
+				assert.Equal(t, "directory", request.FormValue("feature_area"))
 				assert.Equal(t, "testing the feedback command", request.FormValue("context"))
 				assert.Equal(t, "test-device", request.FormValue("device_name"))
 				assert.NotEmpty(t, request.FormValue("os"))
@@ -387,7 +388,7 @@ func TestFeedbackValidateSuppliedFields(t *testing.T) {
 	// checked separately by missingRequiredFields.
 	assert.NoError(t, feedbackCommand.validateSuppliedFields())
 
-	for _, feature := range []string{"apps", "skills"} {
+	for _, feature := range []string{"apps", "directory", "skills"} {
 		feedbackCommand.feature = feature
 		assert.NoError(t, feedbackCommand.validateSuppliedFields())
 	}
@@ -423,4 +424,25 @@ func TestFeedbackMissingRequiredFields(t *testing.T) {
 
 	feedbackCommand.sentiment = ""
 	assert.Equal(t, []string{"--sentiment", "--context"}, feedbackCommand.missingRequiredFields())
+}
+
+func TestFeedbackRejectsDisallowedAPIBase(t *testing.T) {
+	feedbackInput := validFeedbackCase()
+	cleanup := setupFeedbackTestConfig(t, feedbackInput.apiKey)
+	defer cleanup()
+
+	requestCount := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+	}))
+	defer server.Close()
+
+	// The allowlist accepts loopback IPs but not the name "localhost", so this
+	// reaches the test server only if validation is skipped.
+	feedbackCommand := newTestFeedbackCmd(strings.Replace(server.URL, "127.0.0.1", "localhost", 1))
+	feedbackInput.applyTo(feedbackCommand)
+
+	err := runFeedback(feedbackCommand)
+	require.ErrorContains(t, err, "invalid API base URL")
+	assert.Zero(t, requestCount)
 }

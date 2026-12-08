@@ -6,15 +6,16 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// normalizeBracketNestedFlag maps --parent[child]=value onto the generated
-// flag name (underscores become hyphens, nesting becomes dots).
-//
-// OpenAPI nested fields are registered as flags like --result-options.compress-file.
-// Users translating from the API reference often try the bracket form
-// --result_options[compress_file]=true instead of the dotted-hyphen flag.
-func normalizeBracketNestedFlag(_ *pflag.FlagSet, name string) pflag.NormalizedName {
+// normalizeOperationFlag accepts bracket nesting and underscore aliases for
+// generated top-level API parameters, preserving existing dotted flag semantics.
+func normalizeOperationFlag(flags *pflag.FlagSet, name string) pflag.NormalizedName {
 	if strings.Contains(name, "[") {
 		name = bracketFlagToGeneratedName(name)
+	} else if strings.Contains(name, "_") && !strings.Contains(name, ".") {
+		canonical := strings.ReplaceAll(name, "_", "-")
+		if flag := flags.Lookup(canonical); flag != nil && len(flag.Annotations["request"]) > 0 {
+			name = canonical
+		}
 	}
 	return pflag.NormalizedName(name)
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -82,6 +83,10 @@ type Config struct {
 	// register plugins before cobra parses flags, cobra.OnInitialize runs it again,
 	// and SwitchProfile reloads through it.
 	warnedConfigVersion bool
+
+	// Track paths separately because flag parsing can select a different file
+	// after the eager initialization.
+	warnedConfigPermissions map[string]bool
 }
 
 // GetProfile returns the Profile of the config
@@ -159,14 +164,15 @@ func (c *Config) InitConfig() {
 		c.ProfilesFile = configFile
 		viper.SetConfigType("toml")
 		viper.SetConfigFile(configFile)
-		viper.SetConfigPermissions(os.FileMode(0600))
+	}
+	viper.SetConfigPermissions(os.FileMode(0600))
 
-		// Try to change permissions manually, because we used to create files
-		// with default permissions (0644)
-		err := os.Chmod(configFile, os.FileMode(0600))
-		if err != nil && !os.IsNotExist(err) {
-			log.Fatalf("%s", err)
+	if err := secureConfigPermissions(c.ProfilesFile); err != nil && !c.warnedConfigPermissions[c.ProfilesFile] {
+		if c.warnedConfigPermissions == nil {
+			c.warnedConfigPermissions = make(map[string]bool)
 		}
+		c.warnedConfigPermissions[c.ProfilesFile] = true
+		log.Warnf("Could not secure config file %q: %s. Check ownership and symlinks, then set permissions to 0600 with chmod 600 before storing credentials.", c.ProfilesFile, err)
 	}
 
 	// If a profiles file is found, read it in.
@@ -455,6 +461,7 @@ func (c *Config) RemoveProfile(profileName string) error {
 		}
 
 		deleteLivemodeKey(LiveModeAPIKeyName, entry.name)
+		(&Profile{ProfileName: entry.name}).deleteOAuthSessionKeys()
 	}
 
 	// A top-level profile is only found above when isProfile recognizes it, which
@@ -477,6 +484,7 @@ func (c *Config) RemoveProfile(profileName string) error {
 			}
 
 			deleteLivemodeKey(LiveModeAPIKeyName, profileName)
+			(&Profile{ProfileName: profileName}).deleteOAuthSessionKeys()
 
 			break
 		}
@@ -556,10 +564,10 @@ func (c *Config) RemoveAuthFields(profileName string) error {
 		deleteLivemodeKey(LiveModeAPIKeyName, profileName)
 	}
 
-	deleteTopLevelLivemodeKey(UATKeychainItemKey)
-	deleteTopLevelLivemodeKey(OAuthRefreshTokenKeychainKey)
-	deleteTopLevelLivemodeKey(OAuthActiveContextKeychainKey)
-	deleteTopLevelLivemodeKey(OAuthUATExpiresAtKeychainKey)
+	// The OAuth session keyring keys are scoped by profileName directly (see
+	// Profile.KeyringKey), independent of whether a matching entry exists in
+	// the config file, so clear them unconditionally here.
+	(&Profile{ProfileName: profileName}).deleteOAuthSessionKeys()
 
 	// TODO: remove with legacy RAK/OIDC flow.
 	if runtimeViper.IsSet(UserInfoName) {
@@ -574,16 +582,25 @@ func (c *Config) RemoveAuthFields(profileName string) error {
 func (c *Config) RemoveAllAuthFields() error {
 	runtimeViper := viper.GetViper()
 
-	for _, entry := range listProfileEntries(runtimeViper) {
-		p := &Profile{ProfileName: entry.name}
-		runtimeViper = p.deleteAuthFields(runtimeViper)
-		deleteLivemodeKey(LiveModeAPIKeyName, entry.name)
-	}
+	// Keyring entries are keyed by profile name whether or not the config file
+	// has a table for that name, and a session can exist before any table is
+	// written. The default and current profiles are the two such names known
+	// here, so they are cleared even when the enumeration does not find them.
+	names := append(listAddressableProfileNames(runtimeViper), "default", c.Profile.ProfileName)
+	cleared := make(map[string]bool, len(names))
 
-	deleteTopLevelLivemodeKey(UATKeychainItemKey)
-	deleteTopLevelLivemodeKey(OAuthRefreshTokenKeychainKey)
-	deleteTopLevelLivemodeKey(OAuthActiveContextKeychainKey)
-	deleteTopLevelLivemodeKey(OAuthUATExpiresAtKeychainKey)
+	for _, name := range names {
+		if name == "" || cleared[name] {
+			continue
+		}
+
+		cleared[name] = true
+
+		p := &Profile{ProfileName: name}
+		runtimeViper = p.deleteAuthFields(runtimeViper)
+		deleteLivemodeKey(LiveModeAPIKeyName, name)
+		p.deleteOAuthSessionKeys()
+	}
 
 	// TODO: remove with legacy RAK/OIDC flow.
 	if runtimeViper.IsSet(UserInfoName) {
@@ -596,14 +613,6 @@ func (c *Config) RemoveAllAuthFields() error {
 func deleteLivemodeKey(key string, profile string) error {
 	fieldID := profile + "." + key
 	err := KeyRing.Remove(fieldID)
-	if errors.Is(err, keyring.ErrKeyNotFound) {
-		return nil
-	}
-	return err
-}
-
-func deleteTopLevelLivemodeKey(key string) error {
-	err := KeyRing.Remove(key)
 	if errors.Is(err, keyring.ErrKeyNotFound) {
 		return nil
 	}
@@ -758,6 +767,63 @@ func listProfileEntries(v *viper.Viper) []profileEntry {
 	return entries
 }
 
+// listAddressableProfileNames returns every name that resolves to a table of
+// fields in the config file, in either layout, and so every name a command can
+// read credentials from when given --project-name.
+//
+// This is deliberately wider than listProfileEntries, which answers "what
+// should be shown or removed as a profile" and so must not over-match. Logging
+// out of everything must not under-match instead: listProfileEntries cannot see
+// a legacy profile whose name contains a period, because viper reads ["a.b"]
+// back as a -> b, nor a top-level profile with no display_name, yet reads
+// against both work. Walking into nested tables recovers the dotted names.
+//
+// A table nested inside a profile, such as its docs preferences, is returned as
+// well, since it cannot be told apart from a dotted profile. Callers must only
+// do with these names what is harmless for such a table.
+func listAddressableProfileNames(v *viper.Viper) []string {
+	var names []string
+
+	var walk func(name string, value interface{})
+	walk = func(name string, value interface{}) {
+		table, ok := toStringMap(value)
+		if !ok {
+			return
+		}
+
+		if holdsProfileFields(table) {
+			names = append(names, name)
+		}
+
+		for key, nested := range table {
+			walk(name+"."+key, nested)
+		}
+	}
+
+	for name, value := range v.AllSettings() {
+		if name == ProfilesTableName {
+			nested, _ := toStringMap(value)
+			for nestedName, nestedValue := range nested {
+				walk(nestedName, nestedValue)
+			}
+
+			continue
+		}
+
+		if reservedTopLevelKeys[name] {
+			continue
+		}
+
+		walk(name, value)
+	}
+
+	// AllSettings returns a map, so sort for stable ordering of the writes that
+	// follow.
+	sort.Strings(names)
+
+	return names
+}
+
 // holdsProfileFields reports whether a table inside the profiles table is a
 // profile rather than a container of them.
 //
@@ -803,6 +869,61 @@ func (c *Config) WriteConfigField(field string, value interface{}) error {
 	return writeConfig(runtimeViper)
 }
 
+// DeleteConfigField removes a configuration field and writes the updated
+// configuration to disk. A field that is not set leaves the file untouched.
+func (c *Config) DeleteConfigField(field string) error {
+	runtimeViper := viper.GetViper()
+	if !runtimeViper.IsSet(field) {
+		return nil
+	}
+
+	// removeKey walks AllSettings, where viper has lowercased every key, but only
+	// lowercases the last segment of the path it is given.
+	runtimeViper, err := removeKey(runtimeViper, strings.ToLower(field))
+	if err != nil {
+		return err
+	}
+
+	return writeConfig(runtimeViper)
+}
+
+// Keep filesystem operations replaceable for deterministic permission failures
+// in tests, including when tests run as root.
+var configFileStat = os.Stat
+var configFileChmod = os.Chmod
+
+// secureConfigPermissions repairs existing POSIX config files. Creation modes
+// are set separately on every writing Viper instance. These path checks reuse
+// the write safeguards; they do not prevent concurrent path replacement.
+func secureConfigPermissions(path string) error {
+	if runtime.GOOS == "windows" {
+		// POSIX mode bits do not describe Windows ACLs.
+		return nil
+	}
+
+	info, err := configFileStat(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("checking config permissions: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return errorcategory.New(errorcategory.Filesystem, "config is not a regular file")
+	}
+	if info.Mode().Perm()&0077 == 0 {
+		return nil
+	}
+
+	if err := fsutil.RefuseWriteThroughSymlinkOS(path, filepath.Dir(filepath.Dir(path)), filepath.Base(path)); err != nil {
+		return err
+	}
+	if err := configFileChmod(path, os.FileMode(0600)); err != nil {
+		return fmt.Errorf("setting config permissions to 0600: %w", err)
+	}
+	return nil
+}
+
 // writeConfig writes a viper instance to the config file and syncs the global viper.
 func writeConfig(runtimeViper *viper.Viper) error {
 	// Refuse to write a file whose layout version this binary does not know. Both
@@ -823,6 +944,15 @@ func writeConfig(runtimeViper *viper.Viper) error {
 	if err := fsutil.RefuseWriteThroughSymlinkOS(profilesFile, filepath.Dir(filepath.Dir(profilesFile)), filepath.Base(profilesFile)); err != nil {
 		return err
 	}
+
+	// WriteConfig truncates existing files without changing their mode. Refuse
+	// the write before truncation if the destination cannot be secured.
+	if err := secureConfigPermissions(profilesFile); err != nil {
+		return fmt.Errorf("refusing to write config file %q; check ownership and symlinks and set permissions to 0600 with chmod 600: %w", profilesFile, err)
+	}
+	// Scratch instances (for profile writes and key removal) do not inherit the
+	// global Viper's creation mode.
+	runtimeViper.SetConfigPermissions(os.FileMode(0600))
 
 	if err := runtimeViper.WriteConfig(); err != nil {
 		return err

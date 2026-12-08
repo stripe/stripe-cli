@@ -75,6 +75,29 @@ You can run tests with:
 $ make test
 ```
 
+### Offline trigger coverage report
+
+From the repository root, compare the checked-in GA API catalog with the actual
+trigger registry, including fixture aliases and automatic `v1.` aliases:
+
+```sh
+go test ./pkg/fixtures -run '^TestTriggerCoverageReport$' -count=1 -v -args -trigger-coverage-spec=../../api/openapi-spec/spec3.cli.json
+```
+
+The path is relative to `pkg/fixtures`, where Go runs the test. The report prints
+the catalog version, counts and sorted missing names separately for snapshot
+and thin events. It excludes preview and `*`, and compares exact names. No API
+credentials or network calls are needed after Go dependencies are installed.
+Missing coverage is informational and succeeds; unreadable or invalid catalogs
+fail. Normal tests skip this opt-in report. Registered support does not guarantee
+that executing a fixture will deliver the event.
+
 ### Releasing
 
-To release a new version, checkout `master` and then run `make release`. It'll prompt you for a version and will then push a new tag.
+To release a new version, run the [release](https://github.com/stripe/stripe-cli/actions/workflows/release.yml) workflow from the Actions tab: click **Run workflow**, then pick which part of the version to bump, or enter an exact version. It releases master's latest commit.
+
+The workflow checks that the Test workflow passed on that commit, runs the canary tests, and then waits for a member of @stripe/developer-products to approve it in the `release` environment. The run page and the Slack message show the exact version and the pull requests it includes.
+
+Nothing is tagged until the release is approved and published, so a run that fails or is rejected before then can simply be started again. If a run fails while publishing, use **Re-run failed jobs** rather than starting a new release, so it finishes publishing the same version.
+
+`make release` starts the same workflow from your terminal using `gh`, and shows the latest version first.

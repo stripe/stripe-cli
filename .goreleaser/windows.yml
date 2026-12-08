@@ -33,10 +33,22 @@ archives:
     files:
       - none*
 changelog:
+  # Only a fallback. The release workflow passes --release-notes, which makes
+  # GoReleaser publish that file and skip changelog generation entirely. Do not
+  # set `disable: true` here: that skips the pipe that reads --release-notes and
+  # publishes an empty body.
   use: github-native
 checksum:
   name_template: "{{ .ProjectName }}-windows-checksums.txt"
+signs:
+  - cmd: go
+    args: ["run", "./scripts/sign-release-checksums", "${artifact}", "${signature}"]
+    artifacts: checksum
 release:
+  # The tag does not exist on GitHub until this creates the release, so name
+  # the commit to tag rather than letting GitHub default to master's HEAD,
+  # which may have moved since the release started.
+  target_commitish: "{{ .FullCommit }}"
   replace_existing_artifacts: true
 snapshot:
   version_template: "{{ .Version }}-next"

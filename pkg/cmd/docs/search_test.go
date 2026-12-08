@@ -25,6 +25,32 @@ func stripANSI(s string) string {
 }
 
 func TestSearchCommand(t *testing.T) {
+	// Exercise human-readable output regardless of the invoking environment.
+	for _, key := range []string{
+		"AI_AGENT",
+		"AGENT",
+		"ANTIGRAVITY_CLI_ALIAS",
+		"CLAUDECODE",
+		"CLAUDE_CODE_ENTRYPOINT",
+		"CLINE_ACTIVE",
+		"CODEX_CI",
+		"CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
+		"CODEX_SANDBOX",
+		"CODEX_SANDBOX_NETWORK_DISABLED",
+		"CODEX_THREAD_ID",
+		"CURSOR_AGENT",
+		"GEMINI_CLI",
+		"GROK_AGENT",
+		"GROK_SESSION_ID",
+		"HERMES_AGENT",
+		"OPENCLAW_SHELL",
+		"OPENCODE",
+		"TERM_PROGRAM",
+		"KIRO_SESSION_ID",
+	} {
+		t.Setenv(key, "")
+	}
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/_endpoint/search", r.URL.Path)
 		assert.Equal(t, "payment methods", r.URL.Query().Get("query"))
@@ -192,4 +218,33 @@ func TestSearchCommand_NoTUI_FallsBackToHTTP(t *testing.T) {
 	err := root.ExecuteContext(context.Background())
 	require.NoError(t, err)
 	assert.Contains(t, stripANSI(out.String()), "Payments")
+}
+
+func TestDocsCommandsRejectDisallowedAPIBase(t *testing.T) {
+	requestCount := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+	}))
+	defer server.Close()
+
+	// The allowlist accepts loopback IPs but not the name "localhost", so this
+	// reaches the test server only if validation is skipped.
+	apiBase := strings.Replace(server.URL, "127.0.0.1", "localhost", 1)
+
+	for _, args := range [][]string{
+		{"search", "webhooks"},
+		{"/webhooks"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			client := docs.NewClient("test").WithOptions(docs.WithBaseURL(server.URL))
+			root := cmd.New().WithOptions(cmd.WithClient(client)).Root()
+			root.SetOut(&bytes.Buffer{})
+			root.SetErr(&bytes.Buffer{})
+			root.SetArgs(append(args, "--no-pager", "--non-interactive", "--api-base", apiBase))
+
+			err := root.ExecuteContext(context.Background())
+			require.ErrorContains(t, err, "invalid API base URL")
+		})
+	}
+	assert.Zero(t, requestCount)
 }

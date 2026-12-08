@@ -6,24 +6,33 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	log "github.com/sirupsen/logrus"
+	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/stripe/stripe-cli/pkg/config"
+	"github.com/stripe/stripe-cli/pkg/errorcategory"
+	"github.com/stripe/stripe-cli/pkg/keyring"
 	"github.com/stripe/stripe-cli/pkg/login"
 	"github.com/stripe/stripe-cli/pkg/plugins"
+	"github.com/stripe/stripe-cli/pkg/requests"
+	"github.com/stripe/stripe-cli/pkg/validators"
 )
 
 // pluginFound and pluginAutoInstallable stand in for the metadata lookup. The
-// resolved version carries the server's answer to whether the auto-install
-// rollout has reached this machine, so a test picks which side of that rollout it
-// is running on by picking between these two.
+// resolved version carries the backend's per-plugin auto-install setting.
 func pluginFound(context.Context) (*plugins.ResolvedPluginVersion, error) {
 	return &plugins.ResolvedPluginVersion{}, nil
 }
@@ -43,24 +52,22 @@ func pluginLookupFails(message string) pluginResolver {
 // By default accountIDFn reports a logged-in account; override in tests that
 // need to simulate an unauthenticated user.
 func newTestCmd(name string, opts ...option) *pluginHintCmd {
-	p := &pluginHintCmd{
-		name:          name,
-		description:   "Test description.",
-		stdout:        &bytes.Buffer{},
-		stderr:        &bytes.Buffer{},
-		stdin:         strings.NewReader(""),
-		accountIDFn:   func() (string, error) { return "acct_test", nil },
-		loginFn:       func(ctx context.Context) error { return nil },
-		accessBaseURL: login.DefaultAccessBaseURL,
-		argvFn:        func() []string { return []string{"stripe", name} },
-		lookupEnvFn:   func(string) string { return "" },
-	}
-	for _, opt := range opts {
-		opt(p)
-	}
-	// Use the production command wiring so flag and help handling can't drift from
-	// what a real invocation gets.
-	p.initCommand()
+	return newTestCmdWithRunner(name, nil, opts...)
+}
+
+func newTestCmdWithRunner(name string, runPlugin PluginRunner, opts ...option) *pluginHintCmd {
+	p := newPluginHintCmd(&config.Config{}, name, "Test description.", runPlugin, opts...)
+	p.stdout = &bytes.Buffer{}
+	p.stderr = &bytes.Buffer{}
+	p.stdin = strings.NewReader("\n")
+	p.stdinIsTerminal = func() bool { return true }
+	p.accountIDFn = func() (string, error) { return "acct_test", nil }
+	p.loginFn = func(ctx context.Context) error { return nil }
+	p.argvFn = func() []string { return []string{"stripe", name} }
+	p.lookupEnvFn = func(string) string { return "" }
+	// Fail immediately if a test forgets to mock a side effect.
+	p.lookupFn = pluginLookupFails("unexpected metadata lookup")
+	p.installFn = func(context.Context) error { return errors.New("unexpected install") }
 	// The host normally points Cobra at stdout; do the same so help rendered by
 	// Cobra lands in the same buffer as this command's own output.
 	p.SetOut(p.stdout)
@@ -84,6 +91,132 @@ func findChildCommand(rootCmd *cobra.Command, name string) *cobra.Command {
 		}
 	}
 	return nil
+}
+
+type failOnRead struct{ t *testing.T }
+
+func (r failOnRead) Read([]byte) (int, error) {
+	r.t.Fatal("recovery must not read stdin")
+	return 0, io.EOF
+}
+
+func TestRun_MissingCredentialsDiscoveryFailures(t *testing.T) {
+	t.Setenv("STRIPE_API_KEY", "")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg := &config.Config{LogLevel: "info", Color: "auto", ProfilesFile: filepath.Join(t.TempDir(), "config.toml")}
+	cfg.InitConfig()
+	defer viper.Reset()
+	cfg.Profile.AccountID = "saved-account"
+	oldKeyring := config.KeyRing
+	config.KeyRing = keyring.NewMemoryStore(nil)
+	t.Cleanup(func() { config.KeyRing = oldKeyring })
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/ajax/stripecli/plugins_metadata", r.URL.Path)
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"error":{"message":"discovery response details"}}`)
+	}))
+	defer server.Close()
+	failingServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `{"error":{"message":"metadata unavailable"}}`)
+	}))
+	defer failingServer.Close()
+	closedServer := httptest.NewServer(http.NotFoundHandler())
+	closedServer.Close()
+
+	for _, name := range []string{"headless not found", "agent not found", "transport", "server", "cancellation"} {
+		t.Run(name, func(t *testing.T) {
+			baseURL := server.URL
+			switch name {
+			case "transport":
+				baseURL = closedServer.URL
+			case "server":
+				baseURL = failingServer.URL
+			}
+			fs := afero.NewMemMapFs()
+			if name == "headless not found" {
+				cachePath := filepath.Join(cfg.GetConfigFolder(os.Getenv("XDG_CONFIG_HOME")), "plugins.toml")
+				require.NoError(t, fs.MkdirAll(filepath.Dir(cachePath), 0755))
+				require.NoError(t, afero.WriteFile(fs, cachePath, []byte("[[Plugin]]\nShortname = \"another-plugin\"\nBinary = \"stripe-cli-another-plugin\"\n"), 0600))
+			}
+			p := newTestCmd("example")
+			p.lookupFn = func(ctx context.Context) (*plugins.ResolvedPluginVersion, error) {
+				return plugins.ResolvePluginForInstall(ctx, cfg, fs, "example", "", baseURL, baseURL)
+			}
+			p.stdinIsTerminal = func() bool { return name != "headless not found" }
+			p.lookupEnvFn = func(key string) string {
+				if name == "agent not found" && key == "CLAUDECODE" {
+					return "1"
+				}
+				return ""
+			}
+			p.stdin = failOnRead{t}
+			p.loginFn = func(context.Context) error { t.Fatal("unexpected login"); return nil }
+			p.openBrowserFn = func(string) error { t.Fatal("unexpected browser"); return nil }
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if name == "cancellation" {
+				cancel()
+			}
+			p.SetContext(ctx)
+			err := p.run(p.Command, nil)
+			switch name {
+			case "transport":
+				var transportErr *url.Error
+				require.ErrorAs(t, err, &transportErr)
+			case "server":
+				var requestErr requests.RequestError
+				require.ErrorAs(t, err, &requestErr)
+				require.Equal(t, http.StatusInternalServerError, requestErr.StatusCode)
+			case "cancellation":
+				require.ErrorIs(t, err, context.Canceled)
+			default:
+				require.ErrorIs(t, err, validators.ErrAPIKeyNotConfigured)
+				category, ok := errorcategory.Get(err)
+				require.True(t, ok)
+				require.Equal(t, errorcategory.Auth, category)
+				require.EqualError(t, err, "You're not logged in.\nRun 'stripe login', check the account with 'stripe whoami', then retry 'stripe plugin install example'.")
+				var notFound *plugins.ErrPluginNotFound
+				require.ErrorAs(t, err, &notFound)
+				require.Equal(t, "example", notFound.Name)
+				var requestErr requests.RequestError
+				require.ErrorAs(t, err, &requestErr)
+				require.Equal(t, http.StatusNotFound, requestErr.StatusCode)
+				require.Contains(t, requestErr.Error(), "discovery response details")
+				require.Empty(t, p.output())
+				require.Empty(t, p.errOutput())
+				return
+			}
+			require.NotErrorIs(t, err, validators.ErrAPIKeyNotConfigured)
+			require.NotContains(t, err.Error(), "stripe login")
+			require.Empty(t, p.output())
+			require.Empty(t, p.errOutput())
+		})
+	}
+}
+
+func TestPromptLogin_EOFDoesNotConsent(t *testing.T) {
+	p := newTestCmd("example")
+	p.stdin = strings.NewReader("")
+	p.loginFn = func(context.Context) error { t.Fatal("unexpected login"); return nil }
+	err := p.offerLogin(context.Background(), validators.ErrAPIKeyNotConfigured)
+	require.EqualError(t, err, "login canceled")
+}
+
+func TestRun_PreservesLookupFailure(t *testing.T) {
+	for _, cause := range []error{
+		errors.New("session refresh failed"),
+		requests.RequestError{StatusCode: http.StatusUnauthorized},
+		&url.Error{Op: "Get", URL: "http://example.test", Err: errors.New("connection refused")},
+	} {
+		p := newAutoInstallTestCmd("example")
+		p.lookupFn = func(context.Context) (*plugins.ResolvedPluginVersion, error) { return nil, cause }
+		p.stdin = failOnRead{t}
+		p.loginFn = func(context.Context) error { t.Fatal("unexpected login"); return nil }
+		p.installFn = func(context.Context) error { t.Fatal("unexpected install"); return nil }
+		require.ErrorIs(t, p.run(p.Command, nil), cause)
+		require.Empty(t, p.output())
+	}
 }
 
 // --- AddHintCommands ---
@@ -211,20 +344,37 @@ func TestRun_PluginFound_CallsPromptInstall(t *testing.T) {
 	assert.Contains(t, p.output(), "The \"generate\" plugin is required")
 }
 
-func TestRun_PluginNotFound_PrivatePreviewFalse_LoggedIn_PrintsInstallHint(t *testing.T) {
-	p := newTestCmd("apps") // accountIDFn returns "acct_test" by default
-	p.lookupFn = pluginLookupFails("not found")
+func TestRun_PluginNotFound_CredentialsAvailable(t *testing.T) {
+	p := newTestCmd("apps")
+	p.lookupFn = func(context.Context) (*plugins.ResolvedPluginVersion, error) {
+		return nil, &plugins.ErrPluginNotFound{Name: "apps"}
+	}
 
 	err := p.run(p.Command, nil)
 
-	require.NoError(t, err)
-	assert.Contains(t, p.output(), "stripe plugin install apps")
+	require.ErrorContains(t, err, "could not find an available release")
+	assert.Contains(t, err.Error(), "plugin name")
+	assert.Contains(t, err.Error(), "stripe whoami")
+	assert.Contains(t, err.Error(), "active account")
 }
 
-func TestRun_PluginNotFound_PrivatePreviewFalse_NotLoggedIn_PromptsLogin(t *testing.T) {
+func TestRun_MissingCredentials_OffersLoginDespiteSavedAccount(t *testing.T) {
+	var debugOutput bytes.Buffer
+	logger := log.StandardLogger()
+	oldOutput, oldLevel := logger.Out, logger.GetLevel()
+	logger.SetOutput(&debugOutput)
+	logger.SetLevel(log.DebugLevel)
+	t.Cleanup(func() {
+		logger.SetOutput(oldOutput)
+		logger.SetLevel(oldLevel)
+	})
+
 	p := newTestCmd("docs")
-	p.lookupFn = pluginLookupFails("not found")
-	p.accountIDFn = func() (string, error) { return "", nil }
+	cause := fmt.Errorf("anonymous lookup failed: %w: %w", validators.ErrAPIKeyNotConfigured,
+		requests.RequestError{StatusCode: http.StatusNotFound, Body: "discovery response details"})
+	p.lookupFn = func(context.Context) (*plugins.ResolvedPluginVersion, error) {
+		return nil, cause
+	}
 	loginCalled := false
 	p.loginFn = func(ctx context.Context) error { loginCalled = true; return nil }
 
@@ -232,23 +382,11 @@ func TestRun_PluginNotFound_PrivatePreviewFalse_NotLoggedIn_PromptsLogin(t *test
 
 	require.NoError(t, err)
 	assert.True(t, loginCalled)
-	assert.Contains(t, p.output(), "stripe login")
-	assert.NotContains(t, p.output(), "stripe plugin install")
-}
-
-func TestRun_PluginNotFound_PrivatePreviewFalse_AccountIDError_PromptsLogin(t *testing.T) {
-	p := newTestCmd("docs")
-	p.lookupFn = pluginLookupFails("not found")
-	p.accountIDFn = func() (string, error) { return "", errors.New("not configured") }
-	loginCalled := false
-	p.loginFn = func(ctx context.Context) error { loginCalled = true; return nil }
-
-	err := p.run(p.Command, nil)
-
-	require.NoError(t, err)
-	assert.True(t, loginCalled)
-	assert.Contains(t, p.output(), "stripe login")
-	assert.NotContains(t, p.output(), "stripe plugin install")
+	assert.Equal(t, "You're not logged in.\nRun 'stripe login', check the account with 'stripe whoami', then retry 'stripe plugin install docs'.\n\n"+
+		"Press Enter to run 'stripe login', or type anything to cancel: "+
+		"Run 'stripe whoami' to verify the active account before retrying your command.\n", p.output())
+	assert.Contains(t, debugOutput.String(), cause.Error())
+	assert.Empty(t, p.errOutput())
 }
 
 func TestRun_PluginNotFound_PrivatePreviewTrue_ExitsWithOne(t *testing.T) {
@@ -261,9 +399,12 @@ func TestRun_PluginNotFound_PrivatePreviewTrue_ExitsWithOne(t *testing.T) {
 			stdout:         os.Stdout,
 			stdin:          strings.NewReader(""),
 			accessBaseURL:  login.DefaultAccessBaseURL,
+			lookupEnvFn:    func(string) string { return "" },
 		}
 		p.Command = &cobra.Command{Use: "generate", RunE: p.run}
-		p.lookupFn = pluginLookupFails("not found")
+		p.lookupFn = func(context.Context) (*plugins.ResolvedPluginVersion, error) {
+			return nil, &plugins.ErrPluginNotFound{Name: "generate"}
+		}
 		p.accountIDFn = func() (string, error) { return "acct_123", nil }
 		p.run(p.Command, nil) //nolint:errcheck
 		return
@@ -299,6 +440,7 @@ func runViaCobra(t *testing.T, p *pluginHintCmd, aliases []string, argv []string
 	root := &cobra.Command{Use: "stripe", SilenceUsage: true, SilenceErrors: true}
 	// Stand in for the host's persistent flags, which Cobra consumes before RunE.
 	root.PersistentFlags().String("log-level", "", "")
+	root.PersistentFlags().StringP("project-name", "p", "", "")
 	root.AddCommand(p.Command)
 	root.SetArgs(argv[1:])
 	root.SetOut(p.stdout)
@@ -308,8 +450,7 @@ func runViaCobra(t *testing.T, p *pluginHintCmd, aliases []string, argv []string
 }
 
 // newAutoInstallTestCmd builds a command whose metadata lookup reports that the
-// auto-install rollout has reached this machine, which is what makes the
-// auto-install paths below reachable at all.
+// backend has enabled auto-install for the plugin.
 func newAutoInstallTestCmd(name string, opts ...option) *pluginHintCmd {
 	p := newTestCmd(name, opts...)
 	p.lookupFn = pluginAutoInstallable
@@ -318,7 +459,7 @@ func newAutoInstallTestCmd(name string, opts ...option) *pluginHintCmd {
 }
 
 func TestRun_AutoInstall_InstallsAndRunsWithoutPrompting(t *testing.T) {
-	p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+	p := newAutoInstallTestCmd("directory")
 	installCalled := false
 	p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
 	var ranWith []string
@@ -362,6 +503,21 @@ func TestRun_AutoInstall_ForwardsArgsToPlugin(t *testing.T) {
 			wantArgs: []string{"search", "x", "--limit", "5"},
 		},
 		{
+			name:     "profile value matching the plugin name is not the command",
+			argv:     []string{"stripe", "--project-name", "directory", "directory", "search", "directory"},
+			wantArgs: []string{"search", "directory"},
+		},
+		{
+			name:     "short profile flag with a separate value",
+			argv:     []string{"stripe", "-p", "directory", "directory", "search"},
+			wantArgs: []string{"search"},
+		},
+		{
+			name:     "short profile flag with an attached value",
+			argv:     []string{"stripe", "-pdirectory", "directory", "search"},
+			wantArgs: []string{"search"},
+		},
+		{
 			name:     "bare invocation forwards no args",
 			argv:     []string{"stripe", "directory"},
 			wantArgs: []string{},
@@ -370,7 +526,7 @@ func TestRun_AutoInstall_ForwardsArgsToPlugin(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+			p := newAutoInstallTestCmd("directory")
 			var ranWith []string
 			p.runPluginFn = func(cmd *cobra.Command, args []string) error { ranWith = args; return nil }
 
@@ -412,7 +568,7 @@ func TestRun_AutoInstall_AliasPromptsInsteadOfInstalling(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+			p := newAutoInstallTestCmd("directory")
 			// Declining at the prompt is how this test tells the two paths apart:
 			// auto-install never reads stdin.
 			p.stdin = strings.NewReader("no\n")
@@ -436,7 +592,7 @@ func TestRun_AutoInstall_AliasPromptsInsteadOfInstalling(t *testing.T) {
 }
 
 func TestRun_AutoInstall_InstallErrorSkipsPluginRun(t *testing.T) {
-	p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+	p := newAutoInstallTestCmd("directory")
 	p.installFn = func(ctx context.Context) error { return errors.New("install failed") }
 	runCalled := false
 	p.runPluginFn = func(cmd *cobra.Command, args []string) error { runCalled = true; return nil }
@@ -448,7 +604,7 @@ func TestRun_AutoInstall_InstallErrorSkipsPluginRun(t *testing.T) {
 }
 
 func TestRun_AutoInstall_PropagatesPluginError(t *testing.T) {
-	p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+	p := newAutoInstallTestCmd("directory")
 	p.runPluginFn = func(cmd *cobra.Command, args []string) error { return errors.New("plugin blew up") }
 
 	err := p.run(p.Command, nil)
@@ -457,7 +613,7 @@ func TestRun_AutoInstall_PropagatesPluginError(t *testing.T) {
 }
 
 func TestRun_AutoInstall_PrintsNextStepsBeforeRunningPlugin(t *testing.T) {
-	p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+	p := newAutoInstallTestCmd("directory")
 	var errOutputAtRunTime string
 	p.runPluginFn = func(cmd *cobra.Command, args []string) error {
 		errOutputAtRunTime = p.errOutput()
@@ -478,7 +634,7 @@ func TestRun_AutoInstall_PrintsNextStepsBeforeRunningPlugin(t *testing.T) {
 // anything parsing the output: installing on demand must not prepend human-readable
 // setup chatter to the stream the plugin's own result arrives on.
 func TestRun_AutoInstall_LeavesStdoutToThePlugin(t *testing.T) {
-	p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+	p := newAutoInstallTestCmd("directory")
 	var stdoutAtRunTime string
 	p.runPluginFn = func(cmd *cobra.Command, args []string) error {
 		stdoutAtRunTime = p.output()
@@ -496,7 +652,7 @@ func TestRun_AutoInstall_LeavesStdoutToThePlugin(t *testing.T) {
 }
 
 func TestRun_AutoInstall_NoRunnerPrintsNextSteps(t *testing.T) {
-	p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+	p := newAutoInstallTestCmd("directory")
 	installCalled := false
 	p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
 
@@ -509,54 +665,56 @@ func TestRun_AutoInstall_NoRunnerPrintsNextSteps(t *testing.T) {
 }
 
 func TestRun_AutoInstall_OptedOutDoesNotInstallOrPrompt(t *testing.T) {
-	for _, value := range []string{"1", "true", "TRUE"} {
-		t.Run(value, func(t *testing.T) {
-			p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
-			p.lookupEnvFn = func(key string) string {
-				if key == AutoInstallOptOutEnvVar {
-					return value
+	for _, name := range []string{"directory", "apps", "generate", "projects", "pay", "tools"} {
+		for _, value := range []string{"1", "true", "TRUE"} {
+			t.Run(name+"/"+value, func(t *testing.T) {
+				p := newAutoInstallTestCmd(name)
+				p.lookupEnvFn = func(key string) string {
+					if key == AutoInstallOptOutEnvVar {
+						return value
+					}
+					return ""
 				}
-				return ""
-			}
-			lookupCalled := false
-			p.lookupFn = func(ctx context.Context) (*plugins.ResolvedPluginVersion, error) {
-				lookupCalled = true
-				return nil, errors.New("lookup unavailable")
-			}
-			p.accountIDFn = func() (string, error) { return "", nil }
-			installCalled := false
-			p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
-			runCalled := false
-			p.runPluginFn = func(cmd *cobra.Command, args []string) error { runCalled = true; return nil }
-			loginCalled := false
-			p.loginFn = func(ctx context.Context) error { loginCalled = true; return nil }
-			stdin := strings.NewReader("unread\n")
-			p.stdin = stdin
+				lookupCalled := false
+				p.lookupFn = func(ctx context.Context) (*plugins.ResolvedPluginVersion, error) {
+					lookupCalled = true
+					return nil, errors.New("lookup unavailable")
+				}
+				p.accountIDFn = func() (string, error) { return "", nil }
+				installCalled := false
+				p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
+				runCalled := false
+				p.runPluginFn = func(cmd *cobra.Command, args []string) error { runCalled = true; return nil }
+				loginCalled := false
+				p.loginFn = func(ctx context.Context) error { loginCalled = true; return nil }
+				stdin := strings.NewReader("unread\n")
+				p.stdin = stdin
 
-			err := p.run(p.Command, nil)
+				err := p.run(p.Command, nil)
 
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), "stripe plugin install directory")
-			assert.Contains(t, err.Error(), AutoInstallOptOutEnvVar)
-			assert.False(t, lookupCalled)
-			assert.False(t, installCalled)
-			assert.False(t, runCalled)
-			assert.False(t, loginCalled)
-			// The host prints the error, so repeating it on either stream would say
-			// the same thing twice.
-			assert.Empty(t, p.output())
-			assert.Empty(t, p.errOutput())
-			remaining, readErr := io.ReadAll(stdin)
-			require.NoError(t, readErr)
-			assert.Equal(t, "unread\n", string(remaining))
-		})
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "stripe plugin install "+name)
+				assert.Contains(t, err.Error(), AutoInstallOptOutEnvVar)
+				assert.False(t, lookupCalled)
+				assert.False(t, installCalled)
+				assert.False(t, runCalled)
+				assert.False(t, loginCalled)
+				// The host prints the error, so repeating it on either stream would say
+				// the same thing twice.
+				assert.Empty(t, p.output())
+				assert.Empty(t, p.errOutput())
+				remaining, readErr := io.ReadAll(stdin)
+				require.NoError(t, readErr)
+				assert.Equal(t, "unread\n", string(remaining))
+			})
+		}
 	}
 }
 
 func TestRun_AutoInstall_UnsetOrFalsyOptOutStillInstalls(t *testing.T) {
 	for _, value := range []string{"", "0", "false", "nonsense"} {
 		t.Run(value, func(t *testing.T) {
-			p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+			p := newAutoInstallTestCmd("directory")
 			p.lookupEnvFn = func(string) string { return value }
 			installCalled := false
 			p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
@@ -568,20 +726,6 @@ func TestRun_AutoInstall_UnsetOrFalsyOptOutStillInstalls(t *testing.T) {
 			assert.True(t, installCalled)
 		})
 	}
-}
-
-func TestRun_AutoInstall_LookupFailureStillFallsBackToHints(t *testing.T) {
-	// Auto-install must not mask the not-available and login paths.
-	p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
-	p.lookupFn = pluginLookupFails("not found")
-	installCalled := false
-	p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
-
-	err := p.run(p.Command, nil)
-
-	require.NoError(t, err)
-	assert.False(t, installCalled)
-	assert.Contains(t, p.output(), "stripe plugin install directory")
 }
 
 // TestRun_PluginRequiresNewerCLI_ReportsVersionInsteadOfHints covers a lookup that
@@ -620,10 +764,8 @@ func TestRun_PluginRequiresNewerCLI_ReportsVersionInsteadOfHints(t *testing.T) {
 	}
 }
 
-// TestRun_AutoInstall_ServerDecisionGatesInstalling pins that opting a plugin into
-// auto-install only makes it eligible: the metadata endpoint decides per machine,
-// so a machine the rollout has not reached gets the same prompt as every other
-// not-yet-installed plugin.
+// TestRun_AutoInstall_ServerDecisionGatesInstalling verifies that only an explicit
+// backend opt-in skips the installation prompt.
 func TestRun_AutoInstall_ServerDecisionGatesInstalling(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -631,12 +773,12 @@ func TestRun_AutoInstall_ServerDecisionGatesInstalling(t *testing.T) {
 		wantInstall bool
 	}{
 		{
-			name:        "rollout reached this machine",
+			name:        "backend enabled auto-install",
 			lookupFn:    pluginAutoInstallable,
 			wantInstall: true,
 		},
 		{
-			name:     "rollout has not reached this machine",
+			name:     "backend disabled auto-install",
 			lookupFn: pluginFound,
 		},
 		{
@@ -651,7 +793,7 @@ func TestRun_AutoInstall_ServerDecisionGatesInstalling(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+			p := newAutoInstallTestCmd("directory")
 			p.lookupFn = tt.lookupFn
 			// Declining at the prompt is how this test tells the two paths apart:
 			// auto-install never reads stdin.
@@ -672,21 +814,63 @@ func TestRun_AutoInstall_ServerDecisionGatesInstalling(t *testing.T) {
 			}
 
 			assert.EqualError(t, err, "installation canceled")
-			assert.False(t, installed, "the server did not opt this machine in")
+			assert.False(t, installed, "the backend did not enable auto-install")
 			assert.False(t, ran)
 			assert.Contains(t, p.output(), "press Enter to install")
 		})
 	}
 }
 
-func TestRun_WithoutAutoInstall_StillPrompts(t *testing.T) {
-	p := newAutoInstallTestCmd("apps")
-	p.stdin = strings.NewReader("\n")
+func TestAutoInstall_BackendControlsEveryPlugin(t *testing.T) {
+	for _, name := range []string{"apps", "generate", "projects", "pay", "directory", "tools"} {
+		for _, enabled := range []bool{true, false} {
+			for _, help := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/auto_install=%t/help=%t", name, enabled, help), func(t *testing.T) {
+					installed, ran := false, false
+					pluginArgs := []string{"subcommand", "--format", "json"}
+					if help {
+						pluginArgs = []string{"subcommand", "--help"}
+					}
+					p := newTestCmdWithRunner(name, func(cmd *cobra.Command, pluginName string, args []string) error {
+						assert.True(t, installed)
+						assert.Equal(t, name, pluginName)
+						wantArgs := pluginArgs
+						if help {
+							wantArgs = append(append([]string{}, pluginArgs...), "--help")
+						}
+						assert.Equal(t, wantArgs, args)
+						ran = true
+						return nil
+					}, withPrivatePreview())
+					p.lookupFn = func(context.Context) (*plugins.ResolvedPluginVersion, error) {
+						return &plugins.ResolvedPluginVersion{AutoInstall: enabled}, nil
+					}
+					p.installFn = func(context.Context) error { installed = true; return nil }
+					stdin := strings.NewReader("no\n")
+					p.stdin = stdin
 
-	err := p.run(p.Command, nil)
+					err := runViaCobra(t, p, nil, append([]string{"stripe", name}, pluginArgs...))
 
-	require.NoError(t, err)
-	assert.Contains(t, p.output(), "press Enter to install")
+					if !enabled && !help {
+						require.EqualError(t, err, "installation canceled")
+						assert.Contains(t, p.output(), "press Enter to install")
+					} else {
+						require.NoError(t, err)
+						assert.NotContains(t, p.output(), "press Enter")
+						remaining, readErr := io.ReadAll(stdin)
+						require.NoError(t, readErr)
+						assert.Equal(t, "no\n", string(remaining))
+					}
+					assert.Equal(t, enabled, installed)
+					assert.Equal(t, enabled, ran)
+					if !enabled && help {
+						assert.Contains(t, p.output(), "Test description.")
+						assert.Empty(t, p.errOutput())
+					}
+				})
+			}
+		}
+	}
 }
 
 // --- auto-install help ---
@@ -701,17 +885,17 @@ func TestHelp_AutoInstall_InstallsAndForwardsHelpToPlugin(t *testing.T) {
 		{
 			name:     "help flag",
 			argv:     []string{"stripe", "directory", "--help"},
-			wantArgs: []string{"--help"},
+			wantArgs: []string{"--help", "--help"},
 		},
 		{
 			name:     "short help flag is forwarded as typed",
 			argv:     []string{"stripe", "directory", "-h"},
-			wantArgs: []string{"-h"},
+			wantArgs: []string{"-h", "--help"},
 		},
 		{
 			name:     "help flag on a plugin subcommand",
 			argv:     []string{"stripe", "directory", "search", "--help"},
-			wantArgs: []string{"search", "--help"},
+			wantArgs: []string{"search", "--help", "--help"},
 		},
 		{
 			name: "help subcommand",
@@ -724,11 +908,21 @@ func TestHelp_AutoInstall_InstallsAndForwardsHelpToPlugin(t *testing.T) {
 			argv:     []string{"stripe", "help", "directory", "search"},
 			wantArgs: []string{"search", "--help"},
 		},
+		{
+			name:     "help flag with a profile named after the plugin",
+			argv:     []string{"stripe", "--project-name", "directory", "directory", "search", "--help"},
+			wantArgs: []string{"search", "--help", "--help"},
+		},
+		{
+			name:     "help subcommand with a profile named after the plugin",
+			argv:     []string{"stripe", "-p", "directory", "help", "directory", "search"},
+			wantArgs: []string{"search", "--help"},
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+			p := newAutoInstallTestCmd("directory")
 			installCalled := false
 			p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
 			var ranWith []string
@@ -747,6 +941,57 @@ func TestHelp_AutoInstall_InstallsAndForwardsHelpToPlugin(t *testing.T) {
 	}
 }
 
+func TestHelp_AutoInstall_NeverRunsPluginAction(t *testing.T) {
+	tests := []struct {
+		name string
+		argv []string
+	}{
+		{
+			name: "help flag before the plugin name",
+			argv: []string{"stripe", "--help=true", "apps", "upload"},
+		},
+		{
+			name: "short help flag before the plugin name",
+			argv: []string{"stripe", "-h=true", "apps", "upload"},
+		},
+		{
+			name: "help flag before the plugin name with positional arguments",
+			argv: []string{"stripe", "--help=true", "apps", "upload", "--", "payload"},
+		},
+		{
+			name: "help subcommand with a disabled help flag",
+			argv: []string{"stripe", "help", "apps", "upload", "--help=false"},
+		},
+		{
+			name: "help subcommand with positional arguments",
+			argv: []string{"stripe", "help", "apps", "upload", "--", "payload"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newAutoInstallTestCmd("apps")
+			helpShown, uploadCalled := false, false
+			p.runPluginFn = func(cmd *cobra.Command, args []string) error {
+				pluginCmd := &cobra.Command{Use: "apps"}
+				pluginCmd.AddCommand(&cobra.Command{
+					Use: "upload",
+					Run: func(cmd *cobra.Command, args []string) { uploadCalled = true },
+				})
+				pluginCmd.SetHelpFunc(func(cmd *cobra.Command, args []string) { helpShown = true })
+				pluginCmd.SetArgs(args)
+				return pluginCmd.Execute()
+			}
+
+			err := runViaCobra(t, p, nil, tt.argv)
+
+			require.NoError(t, err)
+			assert.True(t, helpShown, "the plugin must receive a help request")
+			assert.False(t, uploadCalled, "a help request must never execute the plugin action")
+		})
+	}
+}
+
 // TestHelp_AutoInstall_AliasShowsPlaceholderHelpWithoutInstalling is the help-side
 // half of the rule in TestRun_AutoInstall_AliasPromptsInsteadOfInstalling: asking an
 // alias what it does must not download anything.
@@ -761,7 +1006,7 @@ func TestHelp_AutoInstall_AliasShowsPlaceholderHelpWithoutInstalling(t *testing.
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+			p := newAutoInstallTestCmd("directory")
 			installCalled := false
 			p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
 			p.runPluginFn = func(cmd *cobra.Command, args []string) error { return nil }
@@ -777,7 +1022,7 @@ func TestHelp_AutoInstall_AliasShowsPlaceholderHelpWithoutInstalling(t *testing.
 }
 
 func TestHelp_AutoInstall_OptedOutShowsPlaceholderHelpWithoutInstalling(t *testing.T) {
-	p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+	p := newAutoInstallTestCmd("directory")
 	p.lookupEnvFn = func(string) string { return "1" }
 	installCalled := false
 	p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
@@ -798,7 +1043,7 @@ func TestHelp_AutoInstall_OptedOutShowsPlaceholderHelpWithoutInstalling(t *testi
 }
 
 func TestHelp_AutoInstall_LookupFailureShowsPlaceholderHelp(t *testing.T) {
-	p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+	p := newAutoInstallTestCmd("directory")
 	p.lookupFn = pluginLookupFails("no metadata")
 	installCalled := false
 	p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
@@ -813,7 +1058,7 @@ func TestHelp_AutoInstall_LookupFailureShowsPlaceholderHelp(t *testing.T) {
 }
 
 func TestHelp_AutoInstall_InstallFailureShowsPlaceholderHelp(t *testing.T) {
-	p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+	p := newAutoInstallTestCmd("directory")
 	p.installFn = func(ctx context.Context) error { return errors.New("install failed") }
 	runCalled := false
 	p.runPluginFn = func(cmd *cobra.Command, args []string) error { runCalled = true; return nil }
@@ -836,7 +1081,7 @@ func TestHelp_AutoInstall_InstallFailureShowsPlaceholderHelp(t *testing.T) {
 }
 
 func TestHelp_AutoInstall_NoRunnerShowsPlaceholderHelpWithoutInstalling(t *testing.T) {
-	p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+	p := newAutoInstallTestCmd("directory")
 	installCalled := false
 	p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
 
@@ -850,11 +1095,10 @@ func TestHelp_AutoInstall_NoRunnerShowsPlaceholderHelpWithoutInstalling(t *testi
 }
 
 // TestHelp_AutoInstall_ServerOptOutShowsPlaceholderHelpQuietly is the help-side half
-// of TestRun_AutoInstall_ServerDecisionGatesInstalling. The rollout is not the user's
-// business, so a machine it has not reached sees the plain placeholder help with no
-// explanation of why the plugin did not document itself.
+// of TestRun_AutoInstall_ServerDecisionGatesInstalling. A plugin without auto-install
+// enabled shows the placeholder help without an explanation.
 func TestHelp_AutoInstall_ServerOptOutShowsPlaceholderHelpQuietly(t *testing.T) {
-	p := newAutoInstallTestCmd("directory", withAutoInstall(nil))
+	p := newAutoInstallTestCmd("directory")
 	p.lookupFn = pluginFound
 	installCalled := false
 	p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
@@ -874,6 +1118,8 @@ func TestHelp_AutoInstall_ServerOptOutShowsPlaceholderHelpQuietly(t *testing.T) 
 
 func TestHelp_WithoutAutoInstall_ShowsPlaceholderHelp(t *testing.T) {
 	p := newAutoInstallTestCmd("apps")
+	p.lookupFn = pluginFound
+	p.runPluginFn = func(cmd *cobra.Command, args []string) error { return nil }
 	installCalled := false
 	p.installFn = func(ctx context.Context) error { installCalled = true; return nil }
 
@@ -933,26 +1179,13 @@ func TestPromptInstall_InstallError_ReturnsError(t *testing.T) {
 
 // --- promptLogin ---
 
-func TestPromptLogin_EnterKey_LogsIn(t *testing.T) {
-	p := newTestCmd("docs")
-	p.stdin = strings.NewReader("\n")
-	loginCalled := false
-	p.loginFn = func(ctx context.Context) error { loginCalled = true; return nil }
-
-	err := p.promptLogin(context.Background())
-
-	require.NoError(t, err)
-	assert.True(t, loginCalled)
-	assert.Contains(t, p.output(), "stripe login")
-}
-
 func TestPromptLogin_OtherInput_CancelsLogin(t *testing.T) {
 	p := newTestCmd("docs")
 	p.stdin = strings.NewReader("n\n")
 	loginCalled := false
 	p.loginFn = func(ctx context.Context) error { loginCalled = true; return nil }
 
-	err := p.promptLogin(context.Background())
+	err := p.offerLogin(context.Background(), validators.ErrAPIKeyNotConfigured)
 
 	assert.EqualError(t, err, "login canceled")
 	assert.False(t, loginCalled)
@@ -963,7 +1196,7 @@ func TestPromptLogin_LoginError_ReturnsError(t *testing.T) {
 	p.stdin = strings.NewReader("\n")
 	p.loginFn = func(ctx context.Context) error { return errors.New("login failed") }
 
-	err := p.promptLogin(context.Background())
+	err := p.offerLogin(context.Background(), validators.ErrAPIKeyNotConfigured)
 
 	assert.EqualError(t, err, "login failed")
 }
