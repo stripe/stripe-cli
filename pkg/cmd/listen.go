@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/briandowns/spinner"
+	"github.com/kballard/go-shellquote"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -622,7 +623,17 @@ func (lc *listenCmd) validateForwardingConfig() error {
 	// would POST every event on the account to the user's endpoint. The
 	// deprecated flags carry their own subscription, so they satisfy this too.
 	if !lc.allSnapshot && !lc.allThin && len(lc.events) == 0 && !lc.usesDeprecatedThinFlags() {
-		return errorcategory.UserInputErrorf("must specify events to forward using --events, --all-snapshot, or --all-thin.\nTo forward all snapshot events, run:\n  stripe listen --all-snapshot --forward-to http://localhost:4242/webhook\nReplace the URL with your forwarding destination.")
+		command := []string{"stripe", "listen", "--all-snapshot"}
+		if lc.forwardURL != "" {
+			command = append(command, "--forward-to", lc.forwardURL)
+		}
+		if lc.forwardConnectURL != "" {
+			command = append(command, "--forward-connect-to", lc.forwardConnectURL)
+		}
+		if lc.eventsFrom != "" && lc.eventsFrom != eventsFromAll {
+			command = append(command, "--events-from", lc.eventsFrom)
+		}
+		return errorcategory.UserInputErrorf("must specify events to forward using --events, --all-snapshot, or --all-thin.\nTo forward all snapshot events, run:\n  %s", shellquote.Join(command...))
 	}
 
 	// --events-from @self drops Connect events, so a Connect destination would

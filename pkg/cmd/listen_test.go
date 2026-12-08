@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kballard/go-shellquote"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -362,24 +363,58 @@ func TestValidateForwardingConfig(t *testing.T) {
 }
 
 func TestMissingEventSelectionGuidance(t *testing.T) {
-	for _, flag := range []string{"--forward-to", "--forward-connect-to"} {
-		t.Run(flag, func(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "direct forwarding",
+			args: []string{"--forward-to", "http://localhost:9876/custom-webhook"},
+		},
+		{
+			name: "Connect forwarding",
+			args: []string{"--forward-connect-to", "http://localhost:8765/connect-webhook"},
+		},
+		{
+			name: "both destinations",
+			args: []string{"--forward-to", "http://localhost:9876/direct", "--forward-connect-to", "http://localhost:8765/connect"},
+		},
+		{
+			name: "account selection",
+			args: []string{"--forward-to", "http://localhost:9876/webhook", "--events-from", "@accounts"},
+		},
+		{
+			name: "shell metacharacters in URL",
+			args: []string{"--forward-to", "http://localhost:9876/webhook?first=one&second=two"},
+		},
+		{
+			name: "spaces and quotes in URL",
+			args: []string{"--forward-connect-to", "http://localhost:8765/webhook?value=it's a $(literal) `value`"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			lc := newListenCmd()
-			require.NoError(t, lc.cmd.ParseFlags([]string{flag, "http://localhost:4242/webhook"}))
+			require.NoError(t, lc.cmd.ParseFlags(tt.args))
 			err := lc.validateFlags()
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "--events, --all-snapshot, or --all-thin")
 			assert.Contains(t, err.Error(), "To forward all snapshot events, run:")
-			assert.Contains(t, err.Error(), "Replace the URL with your forwarding destination.")
 
-			// Check the command shown to the user, including its payload style.
-			lines := strings.Split(err.Error(), "\n")
-			require.Len(t, lines, 4)
-			command := strings.Fields(lines[2])
-			require.Equal(t, []string{"stripe", "listen", "--all-snapshot", "--forward-to", "http://localhost:4242/webhook"}, command)
+			// Parse the command as a shell would, so URLs remain single literal
+			// arguments even when they contain spaces or shell metacharacters.
+			lines := strings.SplitN(err.Error(), "\n", 3)
+			require.Len(t, lines, 3)
+			command, err := shellquote.Split(strings.TrimSpace(lines[2]))
+			require.NoError(t, err)
+			wantCommand := append([]string{"stripe", "listen", "--all-snapshot"}, tt.args...)
+			require.Equal(t, wantCommand, command)
 			replacement := newListenCmd()
 			require.NoError(t, replacement.cmd.ParseFlags(command[2:]))
 			require.NoError(t, replacement.validateFlags())
+			assert.Equal(t, lc.forwardURL, replacement.forwardURL)
+			assert.Equal(t, lc.forwardConnectURL, replacement.forwardConnectURL)
+			assert.Equal(t, lc.eventsFrom, replacement.eventsFrom)
 			snapshotEvents, thinEvents := replacement.resolveEvents()
 			assert.Equal(t, []string{"*"}, snapshotEvents)
 			assert.Empty(t, thinEvents)
