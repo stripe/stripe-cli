@@ -252,14 +252,15 @@ func TestRunDoesNotStampBeforeAnyPluginReleaseIsKnown(t *testing.T) {
 	require.False(t, h.stamped)
 }
 
-func TestRunWritesNothingInV2WhileTheMinimumVersionMapIsEmpty(t *testing.T) {
+func TestConfigMigrationWritesNothingInV2WhenPluginVersionsAreNotReady(t *testing.T) {
 	profilesFile := filepath.Join(t.TempDir(), "absent", "config.toml")
 	migration := newConfigMigration(&config.Config{ProfilesFile: profilesFile}, t.Context())
 
-	require.False(t, migration.pluginsReady(), "configV2MinimumVersions is empty, so the gate has to be closed")
+	// Model a disabled rollout explicitly instead of depending on the shipped
+	// compatibility map, which can be populated once plugin releases are ready.
+	migration.pluginsReady = func() bool { return false }
 
-	// The only stub, and it opens a gate rather than closing one: there is no config
-	// file here, so this is what gets run() as far as the stamp.
+	// There is no config file here, so open this gate to reach the rollout check.
 	migration.needsMigration = func() bool { return true }
 
 	migration.run()
