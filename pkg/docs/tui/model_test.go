@@ -6,12 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/bubbles/v2/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/stripe/stripe-cli/pkg/docs"
 	"github.com/stripe/stripe-cli/pkg/docs/markdown"
+	"github.com/stripe/stripe-cli/pkg/docs/ui"
 )
 
 func TestUpdate_OpenInBrowser(t *testing.T) {
@@ -791,4 +793,16 @@ func TestView_WindowTitle_FromPage(t *testing.T) {
 
 	view := model.View()
 	assert.Equal(t, "Custom Title", view.WindowTitle)
+}
+
+func TestNew_DefaultsToDarkStyles(t *testing.T) {
+	m := New()
+	assert.True(t, m.styles.IsDark)
+	assert.Equal(t, help.DefaultDarkStyles(), m.help.Styles)
+}
+
+func TestNew_LightStylesApplyToHelp(t *testing.T) {
+	m := New(WithStyles(ui.NewStyles(false)))
+	assert.False(t, m.styles.IsDark)
+	assert.Equal(t, help.DefaultLightStyles(), m.help.Styles)
 }

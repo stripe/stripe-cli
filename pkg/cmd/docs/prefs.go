@@ -11,7 +11,6 @@ import (
 
 	pkgdocs "github.com/stripe/stripe-cli/pkg/docs"
 	"github.com/stripe/stripe-cli/pkg/docs/pager"
-	"github.com/stripe/stripe-cli/pkg/docs/ui"
 	"github.com/stripe/stripe-cli/pkg/errorcategory"
 )
 
@@ -122,7 +121,7 @@ func (r *RootCommand) runPrefsSet(cmd *cobra.Command, args []string) error {
 	prefID := id
 	prefValue := value
 	if r.color() != colorValueOff {
-		styles := ui.DefaultStyles()
+		styles := r.styles()
 		check = styles.SuccessText.Render(check)
 		prefID = styles.Title.Render(id)
 		prefValue = styles.SuccessText.Render(value)
@@ -141,7 +140,7 @@ func (r *RootCommand) runPrefsUnset(cmd *cobra.Command, args []string) error {
 	check := "✓"
 	prefID := id
 	if r.color() != colorValueOff {
-		styles := ui.DefaultStyles()
+		styles := r.styles()
 		check = styles.SuccessText.Render(check)
 		prefID = styles.Title.Render(id)
 	}
@@ -150,7 +149,7 @@ func (r *RootCommand) runPrefsUnset(cmd *cobra.Command, args []string) error {
 }
 
 func (r *RootCommand) renderPrefsList(w io.Writer, response *pkgdocs.PrefsResponse, current map[string]string) error {
-	styles := ui.DefaultStyles()
+	styles := r.styles()
 	colorOff := r.color() == colorValueOff
 
 	l := list.New().

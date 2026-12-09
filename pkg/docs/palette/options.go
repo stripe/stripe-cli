@@ -1,7 +1,9 @@
 package palette
 
 import (
+	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/paginator"
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -72,6 +74,16 @@ func WithKeyMap(km KeyMap) Option {
 // WithStyles overrides the default visual styles.
 func WithStyles(s Styles) Option {
 	return func(m *Model) { m.Styles = s }
+}
+
+// WithDarkBackground selects the dark (isDark) or light variants of the
+// bundled bubbles' styles (text input and help). The palette's own Styles
+// use faint/reverse attributes and adapt to either background.
+func WithDarkBackground(isDark bool) Option {
+	return func(m *Model) {
+		m.input.SetStyles(textinput.DefaultStyles(isDark))
+		m.help.Styles = help.DefaultStyles(isDark)
+	}
 }
 
 // WithPageSize sets a fixed number of items per page. Pass 0 to

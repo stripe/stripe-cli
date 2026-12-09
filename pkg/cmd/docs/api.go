@@ -6,8 +6,6 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-
-	"github.com/stripe/stripe-cli/pkg/docs/ui"
 )
 
 // errAPINotFound indicates a failed API reference lookup.
@@ -59,7 +57,7 @@ func (r *RootCommand) runAPI(cmd *cobra.Command, args []string) error {
 
 	page, err := r.client.FetchPage(cmd.Context(), ref)
 	if err != nil {
-		s := ui.DefaultStyles()
+		s := r.styles()
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s Unable to locate API Reference documentation for %q\n", s.Error.Render("✗"), q)
 		if r.logger != nil {
 			r.logger.Debug("api reference lookup failed", "query", q, "error", err)
