@@ -1229,6 +1229,99 @@ func TestMakeRequest_AllowsDashboardBaseURL(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
+func TestMakeRequest_V1GetEmbeddedQuery(t *testing.T) {
+	tests := []struct {
+		name     string
+		path     string
+		params   *RequestParameters
+		expected string
+	}{
+		{
+			name:     "url only",
+			path:     "/v1/subscription_items?subscription=sub_123&limit=1",
+			params:   &RequestParameters{},
+			expected: "subscription=sub_123&limit=1",
+		},
+		{
+			name:     "same as data flags",
+			path:     "/v1/subscription_items",
+			params:   &RequestParameters{data: []string{"subscription=sub_123", "limit=1"}},
+			expected: "subscription=sub_123&limit=1",
+		},
+		{
+			name: "explicit values come after URL values",
+			path: "/v1/subscription_items?a=1&b=2&limit=1&starting_after=x&expand[]=url",
+			params: &RequestParameters{
+				data:          []string{"a=9"},
+				expand:        []string{"flag"},
+				limit:         "5",
+				startingAfter: "y",
+			},
+			expected: "a=1&b=2&limit=1&starting_after=x&expand[]=url&a=9&expand[]=flag&limit=5&starting_after=y",
+		},
+		{
+			name:     "encoding, blanks, brackets and repeated keys are preserved",
+			path:     "/v1/things?q=a%26b%3Dc&sp=x+y&plus=1%2B1&blank=&novalue&metadata[k]=v%20w&rep=1&rep=2",
+			params:   &RequestParameters{},
+			expected: "q=a%26b%3Dc&sp=x+y&plus=1%2B1&blank=&novalue=&metadata[k]=v+w&rep=1&rep=2",
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			var rawQuery, body string
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				reqBody, err := io.ReadAll(r.Body)
+				require.NoError(t, err)
+				rawQuery, body = r.URL.RawQuery, string(reqBody)
+				w.Write([]byte("{}"))
+			}))
+			defer ts.Close()
+
+			rb := Base{APIBaseURL: ts.URL, Method: http.MethodGet}
+			dataBefore := append([]string(nil), testCase.params.data...)
+
+			_, err := rb.MakeRequest(context.Background(), stripe.NewAPIKeyCredentials("sk_test_1234"), testCase.path, testCase.params, make(map[string]interface{}), true, nil)
+			require.NoError(t, err)
+			require.Equal(t, testCase.expected, rawQuery)
+			require.Equal(t, "", body)
+			require.Equal(t, dataBefore, testCase.params.data, "caller's parameters must not be mutated")
+		})
+	}
+}
+
+func TestMakeRequest_V1GetEmbeddedQueryMalformed(t *testing.T) {
+	called := false
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+	}))
+	defer ts.Close()
+
+	rb := Base{APIBaseURL: ts.URL, Method: http.MethodGet}
+	_, err := rb.MakeRequest(context.Background(), stripe.NewAPIKeyCredentials("sk_test_1234"), "/v1/things?a=%zz", &RequestParameters{}, make(map[string]interface{}), true, nil)
+	require.Error(t, err)
+	require.False(t, called, "no request should be sent for a malformed query")
+}
+
+func TestBuildDryRunOutput_V1GetEmbeddedQuery(t *testing.T) {
+	rb := Base{Method: http.MethodGet}
+	params := &RequestParameters{
+		data:   []string{"a=9"},
+		expand: []string{"flag"},
+		limit:  "5",
+	}
+
+	output, err := rb.BuildDryRunOutput(stripe.Credentials{}, "https://api.stripe.com", "/v1/things?a=1&b=2&limit=1&expand[]=url", params, map[string]interface{}{})
+	require.NoError(t, err)
+	require.Equal(t, "https://api.stripe.com/v1/things", output.DryRun.URL)
+	require.Equal(t, map[string]interface{}{
+		"a":      "9",
+		"b":      "2",
+		"limit":  "5",
+		"expand": []interface{}{"url", "flag"},
+	}, output.DryRun.Params)
+}
+
 // TestValidateClientBaseURL_AllowsDefaultHosts lists every host the CLI sends
 // Base requests to on its own, without an override flag, and checks that the
 // destination check accepts each one. Tests that point commands at an httptest

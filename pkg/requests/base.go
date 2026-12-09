@@ -343,7 +343,7 @@ func (rb *Base) MakeRequestWithClient(ctx context.Context, client stripe.Request
 	if apiGeneration == stripe.V2Request {
 		data, err = BuildDataForV2Request(rb.Method, path, params.data, additionalParams)
 	} else {
-		data, err = BuildDataForV1Request(rb.Method, parsedBaseURL.Path, params, additionalParams, make(map[string]gjson.Result))
+		data, err = BuildDataForV1Request(rb.Method, parsedBaseURL.Path, params, additionalParams, make(map[string]gjson.Result), path)
 	}
 	if err != nil {
 		return []byte{}, err
@@ -506,7 +506,11 @@ func (rb *Base) BuildDryRunOutput(creds stripe.Credentials, baseURL, path string
 			paramsMap[k] = v
 		}
 	} else {
-		v1Params, err := parseV1DataForDryRun(params.data)
+		data, err := rb.dryRunV1Data(path, params, isMultipart)
+		if err != nil {
+			return nil, err
+		}
+		v1Params, err := parseV1DataForDryRun(data)
 		if err != nil {
 			return nil, err
 		}
@@ -521,11 +525,7 @@ func (rb *Base) BuildDryRunOutput(creds stripe.Credentials, baseURL, path string
 
 	// expand is sent in all v1 requests (body for POST/DELETE, query for GET)
 	if !isV2 && len(params.expand) > 0 {
-		expandList := make([]interface{}, len(params.expand))
-		for i, f := range params.expand {
-			expandList[i] = f
-		}
-		paramsMap["expand"] = expandList
+		appendDryRunExpand(paramsMap, params.expand)
 	}
 
 	// Pagination fields are GET-only
@@ -601,6 +601,37 @@ func (rb *Base) BuildDryRunOutput(creds stripe.Credentials, baseURL, path string
 			Headers: headers,
 		},
 	}, nil
+}
+
+// appendDryRunExpand adds expand fields to paramsMap, after any expand[]
+// values already present (for example from the endpoint's query string).
+func appendDryRunExpand(paramsMap map[string]interface{}, expand []string) {
+	expandList, _ := paramsMap["expand"].([]interface{})
+	if expandList == nil {
+		expandList = []interface{}{}
+	}
+	for _, field := range expand {
+		expandList = append(expandList, field)
+	}
+	paramsMap["expand"] = expandList
+}
+
+// dryRunV1Data returns the v1 data entries to show in dry-run output. For GET
+// requests with an embedded query string, the query parameters come first so
+// that explicit parameters override them, as in the real request.
+func (rb *Base) dryRunV1Data(path string, params *RequestParameters, isMultipart bool) ([]string, error) {
+	if rb.Method != http.MethodGet || isMultipart {
+		return params.data, nil
+	}
+
+	endpointData, err := endpointQueryData(path)
+	if err != nil {
+		return nil, err
+	}
+
+	data := make([]string, 0, len(endpointData)+len(params.data))
+	data = append(data, endpointData...)
+	return append(data, params.data...), nil
 }
 
 func (rb *Base) dryRunContentType(path string) string {
@@ -735,8 +766,10 @@ func (rb *Base) Confirm() (bool, error) {
 	return rb.confirmCommand()
 }
 
-// BuildDataForV1Request transforms the v2 post data into v1 post request param shape
-func BuildDataForV1Request(method, apiBaseURL string, requestParams *RequestParameters, additionalParams map[string]interface{}, queryRespMap map[string]gjson.Result) (string, error) {
+// BuildDataForV1Request transforms the v2 post data into v1 post request param shape.
+// For GET requests, parameters embedded in the endpoint's query string are
+// sent first, so that explicit parameters, which come later, override them.
+func BuildDataForV1Request(method, apiBaseURL string, requestParams *RequestParameters, additionalParams map[string]interface{}, queryRespMap map[string]gjson.Result, endpoint string) (string, error) {
 	req := Base{
 		Method:         strings.ToUpper(method),
 		SuppressOutput: true,
@@ -748,12 +781,50 @@ func BuildDataForV1Request(method, apiBaseURL string, requestParams *RequestPara
 		return "", err
 	}
 
+	if req.Method == http.MethodGet {
+		endpointData, err := endpointQueryData(endpoint)
+		if err != nil {
+			return "", err
+		}
+		// v1Params is a fresh value built above, so the caller's parameters are untouched.
+		v1Params.data = append(endpointData, v1Params.data...)
+	}
+
 	dataStr, err := req.BuildDataForRequest(v1Params)
 	if err != nil {
 		return "", err
 	}
 
 	return dataStr, nil
+}
+
+// endpointQueryData returns the query parameters embedded in endpoint as
+// decoded key=value entries, in their original order. The values are decoded
+// once here and encoded once by BuildDataForRequest.
+//
+// url.ParseQuery is deliberately not used: it returns an unordered map, and v1
+// parameter order matters (see BuildDataForRequest).
+func endpointQueryData(endpoint string) ([]string, error) {
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, errorcategory.Errorf(errorcategory.UserInput, "invalid request path: %s", err)
+	}
+
+	data := []string{}
+	for _, pair := range strings.Split(parsed.RawQuery, "&") {
+		if pair == "" {
+			continue
+		}
+		rawKey, rawValue, _ := strings.Cut(pair, "=")
+		key, keyErr := url.QueryUnescape(rawKey)
+		value, valueErr := url.QueryUnescape(rawValue)
+		if keyErr != nil || valueErr != nil {
+			return nil, errorcategory.Errorf(errorcategory.UserInput, "invalid query parameter in path: %s", pair)
+		}
+		data = append(data, key+"="+value)
+	}
+
+	return data, nil
 }
 
 // createV1Params combine the data flag and property flag parameters into request parameters
