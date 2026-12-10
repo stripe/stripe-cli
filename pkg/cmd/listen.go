@@ -182,9 +182,9 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 	var mismatch *config.ActiveContextLivemodeMismatchError
 	if errors.As(err, &mismatch) {
 		if mismatch.ActiveLivemode {
-			return errorcategory.UserInputErrorf("You're in live mode. Add --live to run the command, or run 'stripe switch' to select a sandbox.")
+			return errorcategory.UserInputErrorf("You're in live mode. Add --live to run the command, or run `stripe switch` to select a sandbox.")
 		}
-		return errorcategory.UserInputErrorf("You're in a sandbox. Remove --live to run the command, or run 'stripe switch' to select a live account.")
+		return errorcategory.UserInputErrorf("You're in a sandbox. Remove --live to run the command, or run `stripe switch` to select a live account.")
 	}
 	if err != nil {
 		return err

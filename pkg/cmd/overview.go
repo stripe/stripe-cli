@@ -329,12 +329,12 @@ func renderIntegHlthAlerts(w io.Writer, alerts []integHlthAlert) {
 
 	fmt.Fprintln(w, ansi.Bold("Recommendations:"))
 	for _, a := range alerts {
-		fmt.Fprintln(w, integHlthAlertRecommendation(a))
+		fmt.Fprintln(w, integHlthAlertRecommendation(a, w))
 	}
 }
 
-func integHlthAlertRecommendation(a integHlthAlert) string {
-	return integHlthAlertActionTitle(a) + ". " + integHlthAlertNextStep(a)
+func integHlthAlertRecommendation(a integHlthAlert, w io.Writer) string {
+	return integHlthAlertActionTitle(a) + ". " + integHlthAlertNextStep(a, w)
 }
 
 func integHlthAlertActionTitle(a integHlthAlert) string {
@@ -366,12 +366,12 @@ func integHlthAlertDocsPath(a integHlthAlert) (string, bool) {
 	return stripeDocsPath(*a.DoctorDoc)
 }
 
-func integHlthAlertNextStep(a integHlthAlert) string {
+func integHlthAlertNextStep(a integHlthAlert, w io.Writer) string {
 	// TODO: point to `stripe doctor <topic>` once the command exists.
 	// if a.DoctorTopic != nil && *a.DoctorTopic != "" {
-	// 	return "Run " + ansi.Bold("`stripe doctor "+*a.DoctorTopic+"`") + " and follow its steps to make this change."
+	// 	return "Run " + ansi.Command("stripe doctor "+*a.DoctorTopic, w) + " and follow its steps to make this change."
 	// }
-	return "Run " + ansi.Bold("`"+integHlthAlertDocsCommand(a)+"`") + " and follow the guide to make this change."
+	return "Run " + ansi.Command(integHlthAlertDocsCommand(a), w) + " and follow the guide to make this change."
 }
 
 func integHlthAlertDocsCommand(a integHlthAlert) string {

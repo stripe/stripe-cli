@@ -301,7 +301,7 @@ func formatAgentGuidance(cmd *cobra.Command) string {
 		sb.WriteString(extra + "\n")
 	}
 
-	fmt.Fprintf(&sb, "  If you do not have an account: run %s (provisions a claimable sandbox without a browser).\n", ansi.Bold("stripe sandboxes create"))
+	fmt.Fprintf(&sb, "  If you do not have an account: run %s (provisions a claimable sandbox without a browser).\n", ansi.Command("stripe sandboxes create", cmd.OutOrStdout()))
 	fmt.Fprintf(&sb, "  If you already have a key: use %s (or set %s).\n", ansi.Bold("--api-key"), ansi.Bold("STRIPE_API_KEY"))
 	fmt.Fprintf(&sb, "  Nested API fields use bracket flags, e.g. %s, not dotted %s.\n", ansi.Bold("--parent[child]=value"), ansi.Bold("--parent.child=value"))
 
@@ -309,10 +309,10 @@ func formatAgentGuidance(cmd *cobra.Command) string {
 		fmt.Fprintf(&sb, "  Use %s to set nested params, e.g. %s.\n", ansi.Bold("-d"), ansi.Italic(`-d "metadata[key]=value"`))
 	}
 
-	fmt.Fprintf(&sb, "  Run %s to quickly see all available commands.\n", ansi.Bold("stripe --map"))
-	fmt.Fprintf(&sb, "  Run %s to discover all available API resources.\n", ansi.Bold("stripe resources"))
-	fmt.Fprintf(&sb, "  Run %s to see operations and required/common parameters for a resource.\n", ansi.Bold("stripe [resource] --help"))
-	fmt.Fprintf(&sb, "  Run %s to see the full parameter list for a specific operation.\n", ansi.Bold("stripe help [resource] [operation]"))
+	fmt.Fprintf(&sb, "  Run %s to quickly see all available commands.\n", ansi.Command("stripe --map", cmd.OutOrStdout()))
+	fmt.Fprintf(&sb, "  Run %s to discover all available API resources.\n", ansi.Command("stripe resources", cmd.OutOrStdout()))
+	fmt.Fprintf(&sb, "  Run %s to see operations and required/common parameters for a resource.\n", ansi.Command("stripe [resource] --help", cmd.OutOrStdout()))
+	fmt.Fprintf(&sb, "  Run %s to see the full parameter list for a specific operation.\n", ansi.Command("stripe help [resource] [operation]", cmd.OutOrStdout()))
 
 	if cmd.Flags().Lookup("stripe-account") != nil {
 		fmt.Fprintf(&sb, "  Use %s to make requests on behalf of connected accounts.", ansi.Bold("--stripe-account"))
@@ -428,9 +428,9 @@ Use "{{.CommandPath}} [command] --help" for more information about a command.{{e
 		ansi.Bold("API commands:"),
 		ansi.Bold("Other commands:"),
 		ansi.Bold("Installed plugins:"),
-		ansi.Italic("(run 'stripe <name> --help' for full command details)"),
+		ansi.Italic("(run `stripe <name> --help` for full command details)"),
 		ansi.Bold("Available plugins:"),
-		ansi.Italic("(run 'stripe plugin install <name>' to add)"),
+		ansi.Italic("(run `stripe plugin install <name>` to add)"),
 		ansi.Bold("Available commands:"),
 		ansi.Bold("Flags:"),
 		ansi.Bold("Global flags:"),

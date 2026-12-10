@@ -38,7 +38,7 @@ func TestPrintAuthorizedSummary_SingleContext(t *testing.T) {
 
 	assert.Contains(t, output, "Done! The Stripe CLI is authorized for Solo Co · sandbox (acct_only)")
 	assert.NotContains(t, output, "Authorized (", "a single context doesn't need the full grouped list")
-	assert.NotContains(t, output, "Run 'stripe switch'", "there's nothing to switch between with only one context")
+	assert.NotContains(t, output, "Run `stripe switch`", "there's nothing to switch between with only one context")
 }
 
 func TestPrintAuthorizedSummary_MultipleContextsUsesGroupedList(t *testing.T) {
@@ -68,7 +68,7 @@ func TestPrintAuthorizedSummary_MultipleContextsUsesGroupedList(t *testing.T) {
 	assert.Contains(t, output, "Authorized (2 accounts):", "more than one context should use the same grouped list as whoami/login list/switch")
 	assert.Contains(t, output, "└─ Acme Dev", "the sandbox's resolved parent should nest it, same as everywhere else")
 	assert.Contains(t, output, "● active", "the active row is marked inline, so no separate 'Currently active' line is needed")
-	assert.Contains(t, output, "Run 'stripe switch'")
+	assert.Contains(t, output, "Run `stripe switch`")
 }
 
 func TestPrintAuthorizedSummary_FallsBackToFlatListWhenLookupFails(t *testing.T) {

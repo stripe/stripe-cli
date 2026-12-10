@@ -316,10 +316,10 @@ func LoginWithDeviceCode(ctx context.Context, accessBaseURL, apiBaseURL string, 
 		switch {
 		case errors.Is(err, context.Canceled):
 			ansi.ClearLine(os.Stdout)
-			fmt.Println("Canceled. Run 'stripe login' to try again.")
+			fmt.Println("Canceled. Run `stripe login` to try again.")
 			return nil
 		case pollCtx.Err() != nil:
-			return errorcategory.Errorf(errorcategory.Auth, "device code expired; please run 'stripe login' again")
+			return errorcategory.Errorf(errorcategory.Auth, "device code expired; please run `stripe login` again")
 		default:
 			return err
 		}
@@ -364,13 +364,13 @@ func printAuthorizedSummary(ctx context.Context, apiBaseURL string, profile *con
 			mode = a.Modes[0]
 		}
 		fmt.Printf("%s Done! The Stripe CLI is authorized for %s · %s (%s)\n\n", color.Green("✓"), a.Name, displayMode(mode), a.ID)
-		fmt.Println("Run 'stripe login' to change permissions or authorize access to additional accounts or sandboxes.")
+		fmt.Println("Run `stripe login` to change permissions or authorize access to additional accounts or sandboxes.")
 	default:
 		fmt.Printf("%s Done!\n\n", color.Green("✓"))
 		PrintAuthorizedAccounts(ctx, apiBaseURL, profile, uat, accounts)
 		fmt.Println()
-		fmt.Println("Run 'stripe switch' to switch to a different account, or between live mode and a sandbox.")
-		fmt.Println("Run 'stripe login' to change permissions or authorize access to additional accounts or sandboxes.")
+		fmt.Println("Run `stripe switch` to switch to a different account, or between live mode and a sandbox.")
+		fmt.Println("Run `stripe login` to change permissions or authorize access to additional accounts or sandboxes.")
 	}
 }
 

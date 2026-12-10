@@ -220,7 +220,7 @@ func (wc *whoamiCmd) runWhoamiOAuth(cmd *cobra.Command, uat string) error {
 		}
 		if out.Authorized != nil && !*out.Authorized {
 			color := ansi.Color(w)
-			fmt.Fprintf(tw, "\t%s Not authorized — run 'stripe switch'\n", color.Yellow("⚠"))
+			fmt.Fprintf(tw, "\t%s Not authorized — run `stripe switch`\n", color.Yellow("⚠"))
 		}
 		if out.Role != "" {
 			fmt.Fprintf(tw, "Role\t%s\n", out.Role)
@@ -237,8 +237,8 @@ func (wc *whoamiCmd) runWhoamiOAuth(cmd *cobra.Command, uat string) error {
 
 	login.PrintAuthorizedAccounts(cmd.Context(), wc.apiBaseURL, wc.profile, uat, accounts)
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, "Run 'stripe login' to change permissions or authorize access to additional accounts or sandboxes.")
-	fmt.Fprintln(w, "Run 'stripe switch' to switch to a different account, or between live mode and a sandbox.")
+	fmt.Fprintln(w, "Run `stripe login` to change permissions or authorize access to additional accounts or sandboxes.")
+	fmt.Fprintln(w, "Run `stripe switch` to switch to a different account, or between live mode and a sandbox.")
 	return nil
 }
 

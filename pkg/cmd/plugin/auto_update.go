@@ -102,28 +102,28 @@ func (ac *AutoUpdateCmd) printSettings(cmd *cobra.Command, scope string) {
 
 	if scope == config.PluginConfigGlobalScope {
 		fmt.Fprintf(out, "Automatic updates are %s for all plugins\n\n", state)
-		fmt.Fprintf(out, "%s them with 'stripe plugin auto-update --%s'\n", action, strings.ToLower(action))
-		fmt.Fprintln(out, "Follow each plugin's default with 'stripe plugin auto-update --unset'")
+		fmt.Fprintf(out, "%s them with `stripe plugin auto-update --%s`\n", action, strings.ToLower(action))
+		fmt.Fprintln(out, "Follow each plugin's default with `stripe plugin auto-update --unset`")
 		return
 	}
 
 	fmt.Fprintf(out, "Automatic updates are %s for the %s plugin\n\n", state, displayPluginName(scope))
-	fmt.Fprintf(out, "%s it with 'stripe plugin auto-update %s --%s'\n", action, scope, strings.ToLower(action))
-	fmt.Fprintf(out, "Follow the global setting with 'stripe plugin auto-update %s --unset' (current: %s)\n", scope, globalUpdatesState())
+	fmt.Fprintf(out, "%s it with `stripe plugin auto-update %s --%s`\n", action, scope, strings.ToLower(action))
+	fmt.Fprintf(out, "Follow the global setting with `stripe plugin auto-update %s --unset` (current: %s)\n", scope, globalUpdatesState())
 }
 
 // printUnsetSettings reports what a scope follows once its own choice is cleared.
 func printUnsetSettings(out io.Writer, scope string) {
 	if scope == config.PluginConfigGlobalScope {
 		fmt.Fprint(out, "Automatic updates now follow each plugin's default\n\n")
-		fmt.Fprintln(out, "Enable them with 'stripe plugin auto-update --enable'")
-		fmt.Fprintln(out, "Disable them with 'stripe plugin auto-update --disable'")
+		fmt.Fprintln(out, "Enable them with `stripe plugin auto-update --enable`")
+		fmt.Fprintln(out, "Disable them with `stripe plugin auto-update --disable`")
 		return
 	}
 
 	fmt.Fprintf(out, "Automatic updates for the %s plugin now follow the global setting (current: %s)\n\n", displayPluginName(scope), globalUpdatesState())
-	fmt.Fprintf(out, "Enable it with 'stripe plugin auto-update %s --enable'\n", scope)
-	fmt.Fprintf(out, "Disable it with 'stripe plugin auto-update %s --disable'\n", scope)
+	fmt.Fprintf(out, "Enable it with `stripe plugin auto-update %s --enable`\n", scope)
+	fmt.Fprintf(out, "Disable it with `stripe plugin auto-update %s --disable`\n", scope)
 }
 
 // globalUpdatesState describes the global choice, which is what a plugin without

@@ -241,7 +241,7 @@ func TestRunInstallCmdNonExistentPluginNotLoggedIn(t *testing.T) {
 			category, ok := errorcategory.Get(err)
 			require.True(t, ok)
 			require.Equal(t, errorcategory.Auth, category)
-			require.EqualError(t, err, "You're not logged in.\nRun 'stripe login', check the account with 'stripe whoami', then retry 'stripe plugin install nonexistent-plugin'.")
+			require.EqualError(t, err, "You're not logged in.\nRun `stripe login`, check the account with `stripe whoami`, then retry `stripe plugin install nonexistent-plugin`.")
 			var notFound *plugins.ErrPluginNotFound
 			require.ErrorAs(t, err, &notFound)
 			require.Equal(t, "nonexistent-plugin", notFound.Name)

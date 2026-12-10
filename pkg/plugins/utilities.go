@@ -1261,7 +1261,7 @@ type ErrPluginNotFound struct {
 }
 
 func (e *ErrPluginNotFound) Error() string {
-	return fmt.Sprintf("could not find an available release for plugin %q; check the plugin name and run 'stripe whoami' to verify the active account", e.Name)
+	return fmt.Sprintf("could not find an available release for plugin %q; check the plugin name and run `stripe whoami` to verify the active account", e.Name)
 }
 
 // redactURL drops user info, the query string and the fragment from a download

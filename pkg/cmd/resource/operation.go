@@ -147,7 +147,7 @@ func NewUnsupportedV2BillingOperationCmd(parentCmd *cobra.Command, name string, 
 * Hint: If you're trying to test webhook events, you can always use %s or %s.
 			`
 
-			fmt.Println(fmt.Sprintf(output, ansi.Bold(path), ansi.Linkify("Dashboard", "https://dashboard.stripe.com", os.Stdout), parentCmd.Name(), ansi.Bold("stripe trigger v1.billing.meter.no_meter_found"), ansi.Bold("stripe trigger v1.billing.meter.error_report_triggered")))
+			fmt.Println(fmt.Sprintf(output, ansi.Bold(path), ansi.Linkify("Dashboard", "https://dashboard.stripe.com", os.Stdout), parentCmd.Name(), ansi.Command("stripe trigger v1.billing.meter.no_meter_found", os.Stdout), ansi.Command("stripe trigger v1.billing.meter.error_report_triggered", os.Stdout)))
 		},
 	}
 	parentCmd.AddCommand(cmd)

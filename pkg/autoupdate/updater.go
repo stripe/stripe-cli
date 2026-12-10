@@ -98,7 +98,7 @@ func ApplyIfPending() {
 
 	ClearMarker()
 	fmt.Fprintf(os.Stderr, "Updated successfully ✓\n")
-	fmt.Fprintf(os.Stderr, "Run 'stripe version --notes' to see what's new.\n")
+	fmt.Fprintf(os.Stderr, "Run `stripe version --notes` to see what's new.\n")
 
 	succeeded := map[string]string{"from": current, "to": target}
 	if marker.StagedAt > 0 {

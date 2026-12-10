@@ -93,7 +93,7 @@ func loadPendingDeviceAuth() (*oauthContinuation, error) {
 	data, err := os.ReadFile(pendingDeviceAuthPath())
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, errorcategory.New(errorcategory.UserInput, "no pending login found; run 'stripe login --non-interactive' first")
+			return nil, errorcategory.New(errorcategory.UserInput, "no pending login found; run `stripe login --non-interactive` first")
 		}
 		return nil, err
 	}

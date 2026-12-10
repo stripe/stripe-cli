@@ -787,7 +787,7 @@ func printStatusTable(w io.Writer, statuses []agentsetup.Status) {
 	}
 
 	if needsSetup {
-		fmt.Fprintf(w, "\nRun %s to install the Stripe plugin where it's missing.\n", color.Bold("stripe agent setup").String())
+		fmt.Fprintf(w, "\nRun %s to install the Stripe plugin where it's missing.\n", ansi.Command("stripe agent setup", w))
 	}
 }
 
@@ -828,9 +828,9 @@ func printSkillsStatusTable(w io.Writer, skills skillsScopes, allowInstall bool)
 
 	switch {
 	case needsUpdate:
-		fmt.Fprintf(w, "\nRun %s to update your Stripe skills.\n", color.Bold("stripe agent setup").String())
+		fmt.Fprintf(w, "\nRun %s to update your Stripe skills.\n", ansi.Command("stripe agent setup", w))
 	case needsInstall && allowInstall && !skillsScopesHasInstalled(skills):
-		fmt.Fprintf(w, "\nRun %s to install your Stripe skills.\n", color.Bold("stripe agent setup").String())
+		fmt.Fprintf(w, "\nRun %s to install your Stripe skills.\n", ansi.Command("stripe agent setup", w))
 	}
 }
 
