@@ -153,10 +153,12 @@ func New(opts ...Option) Model {
 	h.FullSeparator = " • "
 
 	m := Model{
-		keys: DefaultKeyMap(),
-		help: h,
+		keys:   DefaultKeyMap(),
+		help:   h,
+		styles: ui.DefaultStyles(),
 	}
 	m.WithOptions(opts...)
+	m.help.Styles = help.DefaultStyles(m.styles.IsDark)
 
 	if m.page.Content != nil {
 		if doc, err := markdown.Parse(m.page.Content, markdown.WithRelativeURLs("https://docs.stripe.com")); err == nil {
@@ -169,7 +171,7 @@ func New(opts ...Option) Model {
 		m.shape = newParallelogram(paraWidth, paraHeight)
 	}
 
-	m.palette = newPalette(m.page, m.doc, m.client)
+	m.palette = m.newPalette()
 	m.setScrollEnabled(!m.isLanding())
 
 	if m.width > 0 && m.height > 0 {
@@ -177,6 +179,10 @@ func New(opts ...Option) Model {
 	}
 
 	return m
+}
+
+func (m Model) newPalette() Palette {
+	return newPalette(m.page, m.doc, m.client, palette.WithDarkBackground(m.styles.IsDark))
 }
 
 func (m *Model) setScrollEnabled(enabled bool) {
@@ -365,7 +371,7 @@ func (m Model) updateWithPage(page Page, doc *markdown.Document, render, push bo
 	m.page = page
 	m.doc = doc
 	m.title = doc.Title()
-	m.palette = newPalette(m.page, m.doc, m.client)
+	m.palette = m.newPalette()
 	m.setScrollEnabled(true)
 	m.activeFragment = ""
 	m.headingOffsets = nil

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/glamour/v2/ansi"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
@@ -245,6 +246,42 @@ func TestColorOnForcesColorEvenWithAgent(t *testing.T) {
 	result := out.String()
 	assert.Contains(t, result, "Payments")
 	assert.Contains(t, result, "\x1b[", "should contain ANSI escape codes when --color=on even with agent")
+}
+
+func TestColorOnUsesPaletteForBackground(t *testing.T) {
+	const page = "# Payments\n\nAccept **payments** with `Stripe`."
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, page)
+	}))
+	defer server.Close()
+
+	render := func(isDark bool) string {
+		client := docs.NewClient("test").WithOptions(docs.WithBaseURL(server.URL))
+		var out bytes.Buffer
+		root := cmd.New().WithOptions(
+			cmd.WithClient(client),
+			cmd.WithConfig(&cliconfig.Config{Color: "on"}),
+			cmd.WithDarkBackground(isDark),
+		).Root()
+		root.SetOut(&out)
+		root.SetArgs([]string{"/payments", "--no-pager"})
+		require.NoError(t, root.ExecuteContext(context.Background()))
+		return out.String()
+	}
+
+	expected := func(cfg ansi.StyleConfig) string {
+		r, err := markdown.NewRenderer(markdown.WithStyleConfig(cfg))
+		require.NoError(t, err)
+		doc, err := markdown.Parse([]byte(page))
+		require.NoError(t, err)
+		out, err := r.Render(doc)
+		require.NoError(t, err)
+		return out
+	}
+
+	assert.Contains(t, render(false), expected(markdown.LightStyleConfig))
+	assert.Contains(t, render(true), expected(markdown.DarkStyleConfig))
 }
 
 func TestPreRun_LoggerRespectsConfiguredLevel(t *testing.T) {

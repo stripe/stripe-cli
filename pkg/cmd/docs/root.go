@@ -38,6 +38,9 @@ type RootCommand struct {
 	rendererOpts []markdown.RendererOption
 	logger       *log.Entry
 
+	// isDark caches the detected terminal background; see darkBackground.
+	isDark *bool
+
 	noPager        bool
 	nonInteractive bool
 	apiBaseURL     string
@@ -65,6 +68,12 @@ func WithLogger(logger *log.Entry) Option {
 // populated by cobra flag parsing at runtime (e.g. --color, --log-level).
 func WithConfig(cfg *cliconfig.Config) Option {
 	return func(r *RootCommand) { r.cfg = cfg }
+}
+
+// WithDarkBackground overrides terminal background detection, selecting the
+// dark (isDark) or light color palette.
+func WithDarkBackground(isDark bool) Option {
+	return func(r *RootCommand) { r.isDark = &isDark }
 }
 
 // WithAPIBaseURL sets the Stripe API base URL used for authenticated requests.
@@ -178,14 +187,46 @@ func (r *RootCommand) initRenderer() {
 	case colorValueOff:
 		opts = append(opts, markdown.WithStyle("notty"))
 	case "on":
-		// Use default styled rendering (auto-detect dark/light).
+		opts = append(opts, r.markdownStyle())
 	default:
 		if useragent.DetectAIAgent(os.Getenv) != "" {
 			opts = append(opts, markdown.WithStyle("notty"))
+		} else {
+			opts = append(opts, r.markdownStyle())
 		}
 	}
 	r.rendererOpts = opts
 	r.renderer, _ = markdown.NewRenderer(opts...)
+}
+
+// markdownStyle returns the renderer option for the detected terminal
+// background. Passing it explicitly (rather than letting the renderer
+// auto-detect) keeps the TUI from querying the terminal on every resize while
+// Bubble Tea owns it.
+func (r *RootCommand) markdownStyle() markdown.RendererOption {
+	if r.darkBackground() {
+		return markdown.WithStyleConfig(markdown.DarkStyleConfig)
+	}
+	return markdown.WithStyleConfig(markdown.LightStyleConfig)
+}
+
+// darkBackground reports whether the terminal has a dark background. The
+// terminal is queried at most once, and only when stdout is a terminal and
+// color isn't disabled; otherwise the dark palette is assumed.
+func (r *RootCommand) darkBackground() bool {
+	if r.isDark == nil {
+		dark := true
+		if r.color() != colorValueOff && term.IsTerminal(int(os.Stdout.Fd())) {
+			dark = ui.HasDarkBackground()
+		}
+		r.isDark = &dark
+	}
+	return *r.isDark
+}
+
+// styles returns the UI styles for the detected terminal background.
+func (r *RootCommand) styles() ui.Styles {
+	return ui.NewStyles(r.darkBackground())
 }
 
 func (r *RootCommand) color() string {
@@ -339,7 +380,7 @@ func (r *RootCommand) show(cmd *cobra.Command, page *pkgdocs.Page, extraOpts ...
 		opts := []tui.Option{
 			tui.WithClient(r.client),
 			tui.WithRendererOptions(r.rendererOpts...),
-			tui.WithStyles(ui.DefaultStyles()),
+			tui.WithStyles(r.styles()),
 		}
 		if page != nil {
 			opts = append(opts, tui.WithPage(tui.Page{

@@ -15,7 +15,6 @@ import (
 	"github.com/stripe/stripe-cli/pkg/docs/pager"
 	"github.com/stripe/stripe-cli/pkg/docs/spinner"
 	"github.com/stripe/stripe-cli/pkg/docs/tui"
-	"github.com/stripe/stripe-cli/pkg/docs/ui"
 	"github.com/stripe/stripe-cli/pkg/errorcategory"
 	"github.com/stripe/stripe-cli/pkg/useragent"
 )
@@ -52,7 +51,7 @@ func (r *RootCommand) runSearch(cmd *cobra.Command, args []string) error {
 		return r.show(cmd, nil, tui.WithPaletteInput(query))
 	}
 
-	styles := ui.DefaultStyles()
+	styles := r.styles()
 
 	checkmark := styles.SuccessText.Render("✓")
 	agentDetected := useragent.DetectAIAgent(os.Getenv) != ""
@@ -60,6 +59,7 @@ func (r *RootCommand) runSearch(cmd *cobra.Command, args []string) error {
 
 	var response *pkgdocs.SearchResponse
 	err := spinner.New().
+		WithStyle(styles.Spinner).
 		WithLabel("Searching Stripe documentation...").
 		WithFinalMsg(checkmark + " Searching Stripe documentation...\n").
 		WithOutput(cmd.ErrOrStderr()).
@@ -92,7 +92,7 @@ func (r *RootCommand) renderSearch(w io.Writer, response *pkgdocs.SearchResponse
 		return nil
 	}
 
-	styles := ui.DefaultStyles()
+	styles := r.styles()
 	colorOff := r.color() == colorValueOff
 
 	l := list.New().

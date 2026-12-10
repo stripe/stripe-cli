@@ -68,7 +68,7 @@ type Palette struct {
 	visible bool
 }
 
-func newPalette(page Page, doc *markdown.Document, client *docs.Client) Palette {
+func newPalette(page Page, doc *markdown.Document, client *docs.Client, opts ...palette.Option) Palette {
 	commands := []palette.Item{
 		palette.Command{
 			ID:   "copy-markdown",
@@ -152,13 +152,13 @@ func newPalette(page Page, doc *markdown.Document, client *docs.Client) Palette 
 		},
 	}
 
-	p := palette.New(
+	p := palette.New(append([]palette.Option{
 		palette.WithModes(commandsMode, referenceMode, searchMode),
 		palette.WithPageSize(5),
 		palette.WithOnExecute(func(_ palette.Item) tea.Cmd {
 			return func() tea.Msg { return closePaletteMsg{} }
 		}),
-	)
+	}, opts...)...)
 	p.SetWidth(paletteWidth)
 	return Palette{Model: p}
 }

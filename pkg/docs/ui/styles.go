@@ -3,34 +3,74 @@ package ui
 
 import (
 	"image/color"
+	"os"
 
 	"charm.land/lipgloss/v2"
 )
 
-// Semantic color palette.
-var (
-	text    = lipgloss.Color("#eceef1")
-	subdued = lipgloss.Color("#a9b2c2")
-	primary = lipgloss.Color("#9289fe")
-	accent  = lipgloss.Color("#533afd") // deeper primary, for solid fills
-	surface = lipgloss.Color("#1A2C44") // nav bar background
-	overlay = lipgloss.Color("#273951") // elevated surface
-	success = lipgloss.Color("#2b8700")
-	danger  = lipgloss.Color("#FF0000")
+// palette is a semantic color palette for one terminal background.
+type palette struct {
+	text     color.Color // body text on surface/overlay fills
+	onAccent color.Color // text on accent/success fills
+	subdued  color.Color
+	primary  color.Color
+	accent   color.Color // deeper primary, for solid fills
+	surface  color.Color // nav bar background
+	overlay  color.Color // elevated surface
+	success  color.Color
+	danger   color.Color
 
-	dotBright = lipgloss.Color("#3c147c")
-	dotMid    = lipgloss.Color("#5f4cfe")
-	dotDim    = lipgloss.Color("#b1a7fd")
-)
+	dotBright color.Color
+	dotMid    color.Color
+	dotDim    color.Color
+}
+
+var darkPalette = palette{
+	text:     lipgloss.Color("#eceef1"),
+	onAccent: lipgloss.Color("#eceef1"),
+	subdued:  lipgloss.Color("#a9b2c2"),
+	primary:  lipgloss.Color("#9289fe"),
+	accent:   lipgloss.Color("#533afd"),
+	surface:  lipgloss.Color("#1A2C44"),
+	overlay:  lipgloss.Color("#273951"),
+	success:  lipgloss.Color("#2b8700"),
+	danger:   lipgloss.Color("#FF0000"),
+
+	dotBright: lipgloss.Color("#3c147c"),
+	dotMid:    lipgloss.Color("#5f4cfe"),
+	dotDim:    lipgloss.Color("#b1a7fd"),
+}
+
+var lightPalette = palette{
+	text:     lipgloss.Color("#1a2c44"),
+	onAccent: lipgloss.Color("#ffffff"),
+	subdued:  lipgloss.Color("#50617a"),
+	primary:  lipgloss.Color("#533afd"),
+	accent:   lipgloss.Color("#533afd"),
+	surface:  lipgloss.Color("#e5edf5"),
+	overlay:  lipgloss.Color("#d5dbe1"),
+	success:  lipgloss.Color("#217005"),
+	danger:   lipgloss.Color("#df1b41"),
+
+	dotBright: lipgloss.Color("#3c147c"),
+	dotMid:    lipgloss.Color("#5f4cfe"),
+	dotDim:    lipgloss.Color("#b1a7fd"),
+}
 
 // Styles defines the shared visual styles for the TUI.
 type Styles struct {
+	// IsDark reports whether these styles target a dark terminal background.
+	IsDark bool
+
 	// Text hierarchy
 	Title       lipgloss.Style
 	Description lipgloss.Style
 	Muted       lipgloss.Style
 	Error       lipgloss.Style
 	SuccessText lipgloss.Style
+
+	// Spinner styles the progress spinner frame.
+	Spinner lipgloss.Style
 
 	// Status bar
 	Bar        lipgloss.Style
@@ -52,29 +92,50 @@ type Styles struct {
 	DotDim    color.Color
 }
 
-// DefaultStyles returns the default set of styles.
+// HasDarkBackground reports whether the terminal attached to stdin/stdout has
+// a dark background. It queries the terminal, so call it once before starting
+// a Bubble Tea program rather than while one owns the terminal. It returns
+// true when the background can't be detected.
+func HasDarkBackground() bool {
+	return lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
+}
+
+// DefaultStyles returns the styles for a dark terminal background.
 func DefaultStyles() Styles {
+	return NewStyles(true)
+}
+
+// NewStyles returns the styles for a dark (isDark) or light terminal background.
+func NewStyles(isDark bool) Styles {
+	p := lightPalette
+	if isDark {
+		p = darkPalette
+	}
 	return Styles{
-		Title:       lipgloss.NewStyle().Bold(true).Foreground(primary),
-		Description: lipgloss.NewStyle().Foreground(subdued),
-		Muted:       lipgloss.NewStyle().Foreground(subdued),
-		Error:       lipgloss.NewStyle().Foreground(danger),
-		SuccessText: lipgloss.NewStyle().Foreground(success),
+		IsDark: isDark,
 
-		Bar:        lipgloss.NewStyle().Background(surface).Foreground(text),
-		Brand:      lipgloss.NewStyle().Bold(true).Background(accent).Foreground(text).Padding(0, 1),
-		Success:    lipgloss.NewStyle().Background(success).Foreground(text),
-		Help:       lipgloss.NewStyle().Background(overlay).Foreground(text).Padding(0, 1),
-		StatusHelp: lipgloss.NewStyle().Background(overlay).Foreground(text).Padding(0, 1),
+		Title:       lipgloss.NewStyle().Bold(true).Foreground(p.primary),
+		Description: lipgloss.NewStyle().Foreground(p.subdued),
+		Muted:       lipgloss.NewStyle().Foreground(p.subdued),
+		Error:       lipgloss.NewStyle().Foreground(p.danger),
+		SuccessText: lipgloss.NewStyle().Foreground(p.success),
 
-		LandingTitle:     lipgloss.NewStyle().Bold(true).Foreground(primary),
-		LandingSubtitle:  lipgloss.NewStyle().Foreground(subdued),
-		LandingDotBright: dotBright,
-		LandingDotMid:    dotMid,
-		LandingDotDim:    dotDim,
+		Spinner: lipgloss.NewStyle().Foreground(p.primary),
 
-		DotBright: dotBright,
-		DotMid:    dotMid,
-		DotDim:    dotDim,
+		Bar:        lipgloss.NewStyle().Background(p.surface).Foreground(p.text),
+		Brand:      lipgloss.NewStyle().Bold(true).Background(p.accent).Foreground(p.onAccent).Padding(0, 1),
+		Success:    lipgloss.NewStyle().Background(p.success).Foreground(p.onAccent),
+		Help:       lipgloss.NewStyle().Background(p.overlay).Foreground(p.text).Padding(0, 1),
+		StatusHelp: lipgloss.NewStyle().Background(p.overlay).Foreground(p.text).Padding(0, 1),
+
+		LandingTitle:     lipgloss.NewStyle().Bold(true).Foreground(p.primary),
+		LandingSubtitle:  lipgloss.NewStyle().Foreground(p.subdued),
+		LandingDotBright: p.dotBright,
+		LandingDotMid:    p.dotMid,
+		LandingDotDim:    p.dotDim,
+
+		DotBright: p.dotBright,
+		DotMid:    p.dotMid,
+		DotDim:    p.dotDim,
 	}
 }
