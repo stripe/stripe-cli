@@ -283,3 +283,26 @@ func openclawTestProvider(listOutput string, listErr error, installCommand RunCo
 	provider := NewOpenclawProvider(scanner, testCommand).(OpenclawProvider)
 	return provider
 }
+
+func TestOpenclawApply_FallsBackToTempDirWhenStateDirMissing(t *testing.T) {
+	home := t.TempDir() // no .openclaw inside
+	var parent string
+	var ran bool
+	provider := NewOpenclawProvider(Scanner{HomeDir: func() (string, error) { return home, nil }}, func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		ran = true
+		path := args[len(args)-1]
+		require.DirExists(t, filepath.Dir(path))
+		return nil, nil
+	}).(OpenclawProvider)
+	provider.mkdirTemp = func(dir, pattern string) (string, error) {
+		parent = dir
+		return os.MkdirTemp(dir, pattern)
+	}
+	plan := provider.Plan(Status{Detected: true, ExecutablePath: "openclaw"}, false)
+
+	require.NoError(t, provider.Apply(context.Background(), nil, plan))
+
+	require.True(t, ran)
+	require.Empty(t, parent, "should fall back to the system temp dir")
+	require.NoDirExists(t, filepath.Join(home, ".openclaw"), "must not create ~/.openclaw")
+}

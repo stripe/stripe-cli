@@ -165,7 +165,12 @@ func (p OpenclawProvider) Apply(ctx context.Context, out io.Writer, plan Plan) e
 	if err != nil {
 		return errorcategory.Errorf(errorcategory.Internal, "resolving home directory for OpenClaw plugin workspace: %w", err)
 	}
-	workspace, err := mkdirTemp(filepath.Join(home, ".openclaw"), "stripe-*")
+	// Fall back to the system temp directory if .openclaw does not exist
+	workspaceParent := filepath.Join(home, ".openclaw")
+	if info, statErr := os.Stat(workspaceParent); statErr != nil || !info.IsDir() {
+		workspaceParent = ""
+	}
+	workspace, err := mkdirTemp(workspaceParent, "stripe-*")
 	if err != nil {
 		return errorcategory.Errorf(errorcategory.Internal, "creating OpenClaw plugin workspace: %w", err)
 	}
