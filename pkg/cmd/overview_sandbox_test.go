@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -301,4 +302,62 @@ func TestOverviewCmd_JSONInSandbox(t *testing.T) {
 func TestOverviewAccountMode(t *testing.T) {
 	assert.Equal(t, "live", overviewAccountMode(stripe.NewOAKCredentials("oak_123", "acct_live", true)))
 	assert.Equal(t, "sandbox", overviewAccountMode(stripe.NewOAKCredentials("oak_123", "acct_sandbox", false)))
+}
+
+func stubOverviewAuthorizedAccounts(t *testing.T, accounts []config.AuthorizedAccount, err error) *[]string {
+	t.Helper()
+	var tokens []string
+	orig := listOverviewAuthorizedAccounts
+	listOverviewAuthorizedAccounts = func(ctx context.Context, _ string, token string) ([]config.AuthorizedAccount, error) {
+		_, hasDeadline := ctx.Deadline()
+		assert.True(t, hasDeadline, "the account name lookup should be bounded by a timeout")
+		tokens = append(tokens, token)
+		return accounts, err
+	}
+	t.Cleanup(func() { listOverviewAuthorizedAccounts = orig })
+	return &tokens
+}
+
+func TestOverviewTargetName_ForceLiveLooksUpTheLiveAccountName(t *testing.T) {
+	tokens := stubOverviewAuthorizedAccounts(t, []config.AuthorizedAccount{
+		{ID: "acct_sandbox", Name: "My Sandbox"},
+		{ID: "acct_live", Name: "My Business"},
+	}, nil)
+	target := overviewTarget{creds: stripe.NewOAKCredentials("oak_123", "acct_live", true), forcedLive: true}
+
+	assert.Equal(t, "My Business", overviewTargetName(context.Background(), "https://access.stripe.com", target))
+	assert.Equal(t, []string{"oak_123"}, *tokens)
+}
+
+func TestOverviewTargetName_ActiveContextSkipsTheLookup(t *testing.T) {
+	tokens := stubOverviewAuthorizedAccounts(t, nil, nil)
+
+	assert.Empty(t, overviewTargetName(context.Background(), "https://access.stripe.com", overviewTarget{creds: sandboxCreds}))
+	assert.Empty(t, *tokens)
+}
+
+func TestOverviewTargetName_FallsBackWhenTheLookupFailsOrMisses(t *testing.T) {
+	target := overviewTarget{creds: stripe.NewOAKCredentials("oak_123", "acct_live", true), forcedLive: true}
+
+	stubOverviewAuthorizedAccounts(t, nil, errors.New("boom"))
+	assert.Empty(t, overviewTargetName(context.Background(), "https://access.stripe.com", target))
+
+	stubOverviewAuthorizedAccounts(t, []config.AuthorizedAccount{{ID: "acct_other", Name: "Other"}}, nil)
+	assert.Empty(t, overviewTargetName(context.Background(), "https://access.stripe.com", target))
+}
+
+func TestOverviewCmd_ForceLiveMarksTheTargetAsForcedLive(t *testing.T) {
+	stubOverviewCredentials(t, sandboxCreds)
+	stubOverviewSandboxParent(t, "acct_live", true)
+
+	oc := newOverviewCmd()
+	oc.forceLive = true
+	target, err := oc.resolveOverviewTarget(context.Background(), &config.Profile{})
+	require.NoError(t, err)
+	assert.True(t, target.forcedLive)
+
+	oc.forceLive = false
+	target, err = oc.resolveOverviewTarget(context.Background(), &config.Profile{})
+	require.NoError(t, err)
+	assert.False(t, target.forcedLive)
 }

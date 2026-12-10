@@ -15,6 +15,8 @@ import (
 
 const integHlthAlertStatusOpen = "open"
 
+const internalStripeVersion = "2026-12-09-15.internal"
+
 var integHlthAlertStatuses = []string{integHlthAlertStatusOpen}
 
 var integHlthAlertPredicates = []string{"LEGACY_PAYMENT_METHODS"}
