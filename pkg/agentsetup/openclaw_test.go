@@ -155,7 +155,7 @@ func TestOpenclawApply_ClonesThenInstalls(t *testing.T) {
 				}
 				return nil, nil
 			})
-			status := Status{Detected: true, Plugin: PluginStatus{Installed: action == ActionUpdate}}
+			status := Status{Detected: true, ExecutablePath: "openclaw", Plugin: PluginStatus{Installed: action == ActionUpdate}}
 			plan := provider.Plan(status, true)
 			out := new(bytes.Buffer)
 
@@ -195,7 +195,7 @@ func TestOpenclawApply_CleansUpEvenIfInstallFails(t *testing.T) {
 			})
 			out := new(bytes.Buffer)
 
-			err := provider.Apply(context.Background(), out, provider.Plan(Status{Detected: true}, false))
+			err := provider.Apply(context.Background(), out, provider.Plan(Status{Detected: true, ExecutablePath: "openclaw"}, false))
 
 			require.ErrorIs(t, err, installErr)
 			require.ErrorContains(t, err, failStage+" step failed")
@@ -236,7 +236,7 @@ func TestOpenclawApply_RetryUsesFreshWorkspace(t *testing.T) {
 				}
 				return os.RemoveAll(path)
 			}
-			plan := provider.Plan(Status{Detected: true, Status: StatusMissing}, false)
+			plan := provider.Plan(Status{Detected: true, ExecutablePath: "openclaw", Status: StatusMissing}, false)
 
 			require.Error(t, provider.Apply(context.Background(), nil, plan))
 			require.NoError(t, provider.Apply(context.Background(), nil, plan))
