@@ -17,11 +17,10 @@ import (
 	"github.com/stripe/stripe-cli/pkg/config"
 	"github.com/stripe/stripe-cli/pkg/errorcategory"
 	"github.com/stripe/stripe-cli/pkg/graphql"
-	"github.com/stripe/stripe-cli/pkg/requests"
 	"github.com/stripe/stripe-cli/pkg/stripe"
 )
 
-func TestOverviewCmd_UsesActiveContextModeAndPreviewVersion(t *testing.T) {
+func TestOverviewCmd_UsesActiveContextModeAndInternalVersion(t *testing.T) {
 	server := newIntegHlthGateway(t, http.StatusOK, integHlthAlertsBody, nil)
 
 	var gotOpts graphql.Options
@@ -40,7 +39,7 @@ func TestOverviewCmd_UsesActiveContextModeAndPreviewVersion(t *testing.T) {
 	require.NoError(t, oc.cmd.Execute())
 
 	assert.True(t, gotOpts.Livemode)
-	assert.Equal(t, requests.StripePreviewVersionHeaderValue, gotOpts.StripeVersion)
+	assert.Equal(t, internalStripeVersion, gotOpts.StripeVersion)
 	assert.Contains(t, out.String(), "Run `stripe docs /payments/payment-methods/dynamic-payment-methods` and follow the guide to make this change.")
 	assert.NotContains(t, out.String(), "default API version")
 }

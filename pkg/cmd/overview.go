@@ -19,7 +19,6 @@ import (
 	"github.com/stripe/stripe-cli/pkg/errorcategory"
 	"github.com/stripe/stripe-cli/pkg/graphql"
 	"github.com/stripe/stripe-cli/pkg/login"
-	"github.com/stripe/stripe-cli/pkg/requests"
 	"github.com/stripe/stripe-cli/pkg/stripe"
 	"github.com/stripe/stripe-cli/pkg/validators"
 )
@@ -149,7 +148,7 @@ func (oc *overviewCmd) runOverviewCmd(cmd *cobra.Command, args []string) error {
 		Livemode:      target.creds.Livemode(),
 		Credentials:   &target.creds,
 		APIBaseURL:    oc.apiBaseURL,
-		StripeVersion: requests.StripePreviewVersionHeaderValue,
+		StripeVersion: internalStripeVersion,
 	})
 	if err != nil {
 		return overviewUnavailableError()
