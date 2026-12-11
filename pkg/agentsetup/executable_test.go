@@ -352,6 +352,12 @@ func TestProvidersUseSelectedExecutable(t *testing.T) {
 		t.Run(binary, func(t *testing.T) {
 			project := t.TempDir()
 			globalBin := t.TempDir()
+			// The OpenClaw provider creates its workspace under ~/.openclaw, which
+			// may not exist on the machine running the tests.
+			home := t.TempDir()
+			require.NoError(t, os.Mkdir(filepath.Join(home, ".openclaw"), 0o755))
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
 			t.Chdir(project)
 			projectBin := filepath.Join(project, "node_modules", ".bin")
 			executableFixture(t, projectBin, binary)
