@@ -13,6 +13,7 @@ permissions: {}
 jobs:
   sync:
     runs-on: ubuntu-latest
+    environment: openapi-sync
     permissions:
       # Read-only is enough: the branch push and PR creation below are performed
       # with a scoped GitHub App token, not with GITHUB_TOKEN.
@@ -32,8 +33,8 @@ jobs:
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         id: gh-api-token
         with:
-          app-id: ${{ secrets.GH_APP_STRIPE_OPENAPI_APP_ID }}
-          private-key: ${{ secrets.GH_APP_STRIPE_OPENAPI_PRIVATE_KEY }}
+          app-id: ${{ secrets.GH_APP_CLI_OPENAPI_SYNC_APP_ID }}
+          private-key: ${{ secrets.GH_APP_CLI_OPENAPI_SYNC_PRIVATE_KEY }}
           owner: stripe
           repositories: stripe-cli
           permission-contents: write
