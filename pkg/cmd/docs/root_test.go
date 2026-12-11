@@ -22,6 +22,7 @@ import (
 
 	cmd "github.com/stripe/stripe-cli/pkg/cmd/docs"
 	"github.com/stripe/stripe-cli/pkg/docs"
+	"github.com/stripe/stripe-cli/pkg/docs/llama"
 	"github.com/stripe/stripe-cli/pkg/docs/markdown"
 	"github.com/stripe/stripe-cli/pkg/keyring"
 	"github.com/stripe/stripe-cli/pkg/requests"
@@ -482,4 +483,79 @@ func TestRootCommand_NoTUI_RendersOutput(t *testing.T) {
 	err = root.ExecuteContext(context.Background())
 	require.NoError(t, err)
 	assert.Contains(t, out.String(), "Payments")
+}
+
+func TestRootCommand_NotFoundShowsLlama(t *testing.T) {
+	clearAgentEnv(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+	client := docs.NewClient("test").WithOptions(docs.WithBaseURL(server.URL))
+	root := cmd.New().WithOptions(cmd.WithClient(client)).Root()
+	var stdout, stderr bytes.Buffer
+	root.SetOut(&stdout)
+	root.SetErr(&stderr)
+	root.SetArgs([]string{"--non-interactive", "lorem-ipsum"})
+
+	err := root.ExecuteContext(context.Background())
+
+	require.Error(t, err)
+	var notFound *cmd.PageNotFoundError
+	assert.ErrorAs(t, err, &notFound)
+	var statusErr interface{ HTTPStatusCode() int }
+	require.ErrorAs(t, err, &statusErr)
+	assert.Equal(t, http.StatusNotFound, statusErr.HTTPStatusCode())
+	assert.True(t, root.SilenceErrors, "the llama replaces the raw error")
+	// The llama speaks from beside a bubble, so each art row starts a line.
+	lines := strings.Split(stderr.String(), "\n")
+	for i, row := range strings.Split(llama.Art(), "\n") {
+		assert.True(t, strings.HasPrefix(lines[i], row), "line %d starts with the llama", i)
+	}
+	assert.Contains(t, stderr.String(), "I couldn't find page '/lorem-ipsum',")
+	assert.Contains(t, stderr.String(), "maybe try `stripe docs search`?")
+	assert.NotContains(t, stderr.String(), "\x1b[", "no color when stderr isn't a terminal")
+	assert.NotContains(t, stderr.String(), "returned 404")
+	assert.Empty(t, stdout.String())
+}
+
+func TestRootCommand_NotFoundForAgentIsPlain(t *testing.T) {
+	clearAgentEnv(t)
+	t.Setenv("CLAUDECODE", "1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+	client := docs.NewClient("test").WithOptions(docs.WithBaseURL(server.URL))
+	root := cmd.New().WithOptions(cmd.WithClient(client)).Root()
+	var stdout, stderr bytes.Buffer
+	root.SetOut(&stdout)
+	root.SetErr(&stderr)
+	root.SetArgs([]string{"lorem-ipsum"})
+
+	err := root.ExecuteContext(context.Background())
+
+	var notFound *cmd.PageNotFoundError
+	require.ErrorAs(t, err, &notFound)
+	assert.Equal(t, "Page not found, try `stripe docs search`.\n", stderr.String())
+	assert.Empty(t, stdout.String())
+}
+
+func TestRootCommand_ServerErrorKeepsError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	client := docs.NewClient("test").WithOptions(docs.WithBaseURL(server.URL))
+	root := cmd.New().WithOptions(cmd.WithClient(client)).Root()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs([]string{"--non-interactive", "lorem-ipsum"})
+
+	err := root.ExecuteContext(context.Background())
+
+	require.Error(t, err)
+	assert.NotContains(t, out.String(), "I couldn't find page")
+	assert.Contains(t, out.String(), "returned 500")
 }
