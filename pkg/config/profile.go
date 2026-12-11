@@ -1062,9 +1062,9 @@ type ActiveContextLivemodeMismatchError struct {
 
 func (e *ActiveContextLivemodeMismatchError) Error() string {
 	if e.ActiveLivemode {
-		return "You're in live mode. Run 'stripe switch' to select a sandbox."
+		return "You're in live mode. Run `stripe switch` to select a sandbox."
 	}
-	return "You're in a sandbox. Run 'stripe switch' to select a live account."
+	return "You're in a sandbox. Run `stripe switch` to select a live account."
 }
 
 // RefreshUATIfNeeded returns uat as-is unless it's expired or about to expire
@@ -1132,7 +1132,7 @@ func (p *Profile) ResolveCredentials(livemode bool) (stripe.Credentials, error) 
 				return stripe.Credentials{}, err
 			}
 			if livemode && compartmentID == "" {
-				return stripe.Credentials{}, errorcategory.UserInputErrorf("You're logged in to a sandbox. To access live mode, reauthenticate with 'stripe login' and select your live account.")
+				return stripe.Credentials{}, errorcategory.UserInputErrorf("You're logged in to a sandbox. To access live mode, reauthenticate with `stripe login` and select your live account.")
 			}
 			return stripe.NewOAKCredentials(uat, compartmentID, livemode), nil
 		}

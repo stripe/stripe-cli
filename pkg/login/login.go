@@ -265,7 +265,7 @@ func PollPendingOAuthLogin(ctx context.Context, cfg *config.Config) (*DeviceCode
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			if time.Now().After(deadline) {
 				clearPendingDeviceAuth()
-				return nil, errorcategory.Errorf(errorcategory.Auth, "device code expired; please run 'stripe login --non-interactive' again")
+				return nil, errorcategory.Errorf(errorcategory.Auth, "device code expired; please run `stripe login --non-interactive` again")
 			}
 			// The caller's own ctx stopped waiting this time (e.g. ^C or its own timeout);
 			// the device code is still good, so leave the pending state for a later retry.
@@ -298,7 +298,7 @@ func CheckPendingOAuthLogin(ctx context.Context, cfg *config.Config) (*DeviceCod
 
 	if time.Now().After(cont.deadline()) {
 		clearPendingDeviceAuth()
-		return nil, errorcategory.Errorf(errorcategory.Auth, "device code expired; please run 'stripe login --non-interactive' again")
+		return nil, errorcategory.Errorf(errorcategory.Auth, "device code expired; please run `stripe login --non-interactive` again")
 	}
 
 	clientID := clientIDForAccessBaseURL(cont.AccessBaseURL)
@@ -340,7 +340,7 @@ func PollPendingDeviceAuth(ctx context.Context, apiBaseURL string, cfg *config.C
 	}
 	if result == nil {
 		ansi.ClearLine(os.Stdout)
-		fmt.Println("Canceled. Run 'stripe login --non-interactive' again to try again.")
+		fmt.Println("Canceled. Run `stripe login --non-interactive` again to try again.")
 		return nil
 	}
 

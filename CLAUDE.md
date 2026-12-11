@@ -64,6 +64,7 @@ GH_HOST=github.com gh pr view ...
 - **Error handling**: Use typed errors (e.g., `RequestError`), check with `errors.As`. User-facing errors go to stderr
 - **Testing**: Use `testify/assert` and `testify/require`. Mock HTTP with `httptest.NewServer`. Mock filesystem with `spf13/afero`
 - **Naming**: snake_case files, PascalCase exported types, generated files have `// This file is generated; DO NOT EDIT.` header
+- **Suggested commands in output**: When telling the user to run a CLI command, never use single quotes or bold-only. In error messages and plain strings, wrap the command in backticks with no ANSI codes (``run `stripe login` to re-authenticate``) — errors may be emitted as JSON or read by agents. In human-facing output written to a writer, use `ansi.Command(cmd, w)`, which renders bold on a color terminal and backticks otherwise. For the single most important next step, put the command alone on its own indented line with no delimiters so it can be copied directly. Exceptions that must keep single quotes: flag usage strings (pflag treats a backticked word as the value placeholder and strips the backticks) and Go raw-string literals such as Cobra `Long` text (a backtick would end the literal).
 - **Indentation**: Tabs for Go, 2-space for JSON/YAML/Markdown
 
 ## Architecture Notes

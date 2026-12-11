@@ -53,6 +53,21 @@ func Bold(text string) string {
 	return color.Sprintf(color.Bold(text))
 }
 
+// Command formats a CLI command suggested to the user (e.g. "stripe login")
+// for display on w: bold when w supports colors, wrapped in backticks
+// otherwise so the command stays delimited in piped output, logs, and agent
+// transcripts.
+//
+// Use this for human-facing output. Error messages should embed suggested
+// commands in plain backticks instead, since errors may be rendered as JSON or
+// consumed by non-terminal callers.
+func Command(cmd string, w io.Writer) string {
+	if shouldUseColors(w) {
+		return Color(w).Sprintf(Color(w).Bold(cmd))
+	}
+	return "`" + cmd + "`"
+}
+
 // purpleIndex is the closest 8-bit terminal color (#875fff) to #746cff.
 const purpleIndex = 99
 

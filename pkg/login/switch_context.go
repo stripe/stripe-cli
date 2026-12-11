@@ -36,7 +36,7 @@ func SwitchContext(ctx context.Context, accessBaseURL, apiBaseURL string, cfg *c
 		return nil, err
 	}
 	if !strings.HasPrefix(uat, "oak_") {
-		return nil, errorcategory.Errorf(errorcategory.Auth, "not logged in; run 'stripe login' first")
+		return nil, errorcategory.Errorf(errorcategory.Auth, "not logged in; run `stripe login` first")
 	}
 
 	accounts, err := ListAuthorizedAccounts(ctx, accessBaseURL, uat)
@@ -271,7 +271,7 @@ func (m switchContextModel) View() tea.View {
 		sb.WriteByte('\n')
 	}
 
-	sb.WriteString("\nRun 'stripe login' to authorize additional accounts or sandboxes.\n\n")
+	sb.WriteString("\nRun `stripe login` to authorize additional accounts or sandboxes.\n\n")
 	sb.WriteString("↑↓ to navigate · enter to select · esc to cancel")
 	return tea.NewView(sb.String())
 }

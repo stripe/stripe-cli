@@ -109,7 +109,7 @@ func ListAuthorizedAccountsForActiveSession(ctx context.Context, accessBaseURL s
 		return nil, err
 	}
 	if !strings.HasPrefix(uat, "oak_") {
-		return nil, errorcategory.Errorf(errorcategory.Auth, "not logged in; run 'stripe login' first")
+		return nil, errorcategory.Errorf(errorcategory.Auth, "not logged in; run `stripe login` first")
 	}
 
 	accounts, err := ListAuthorizedAccounts(ctx, accessBaseURL, uat)

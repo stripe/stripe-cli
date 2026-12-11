@@ -806,7 +806,7 @@ func TestAgentSetupStatusShowsSkillsWhenInstalled(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, output, "Stripe skills:")
 	require.Contains(t, output, "outdated")
-	require.Contains(t, output, "Run stripe agent setup to update your Stripe skills.")
+	require.Contains(t, output, "Run `stripe agent setup` to update your Stripe skills.")
 	require.NotContains(t, output, "install your Stripe skills")
 }
 
@@ -950,7 +950,7 @@ func TestAgentSetupStatusShowsCTAWhenOutOfDate(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Contains(t, output, "outdated")
-	require.Contains(t, output, "Run stripe agent setup to update your Stripe skills.")
+	require.Contains(t, output, "Run `stripe agent setup` to update your Stripe skills.")
 }
 
 func TestAgentSetupSkillsSkipWhenCurrent(t *testing.T) {

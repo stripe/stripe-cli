@@ -50,7 +50,7 @@ func (rc *reauthCmd) runReauthCmd(cmd *cobra.Command, args []string) error {
 	}
 	uat, _ := Config.Profile.GetUAT()
 	if !strings.HasPrefix(uat, "oak_") {
-		return errorcategory.Errorf(errorcategory.Auth, "reauth requires a valid session; run 'stripe login' to authenticate")
+		return errorcategory.Errorf(errorcategory.Auth, "reauth requires a valid session; run `stripe login` to authenticate")
 	}
 	return login.Reauth(cmd.Context(), rc.accessBaseURL, rc.apiBaseURL, uat, &Config.Profile)
 }

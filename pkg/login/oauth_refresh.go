@@ -30,13 +30,13 @@ func init() {
 // existing session can't be revived (see sessionIsValid in cmd/login.go).
 func refreshOAuthToken(p *config.Profile) error {
 	if config.KeyRing == nil {
-		return errorcategory.New(errorcategory.Auth, "keyring unavailable; run 'stripe login' to re-authenticate")
+		return errorcategory.New(errorcategory.Auth, "keyring unavailable; run `stripe login` to re-authenticate")
 	}
 
 	refreshTokenBytes, err := config.KeyRing.Get(p.KeyringKey(config.OAuthRefreshTokenKeychainKey))
 	if err != nil {
 		if errors.Is(err, keyring.ErrKeyNotFound) {
-			return errorcategory.New(errorcategory.Auth, "session expired; run 'stripe login' to re-authenticate")
+			return errorcategory.New(errorcategory.Auth, "session expired; run `stripe login` to re-authenticate")
 		}
 		return err
 	}
@@ -56,7 +56,7 @@ func refreshOAuthToken(p *config.Profile) error {
 			// login" error on the next attempt rather than an opaque 401 from
 			// the Stripe API.
 			_ = clearOAuthCredentialsForProfile(p)
-			return errorcategory.New(errorcategory.Auth, "session expired; run 'stripe login' to re-authenticate")
+			return errorcategory.New(errorcategory.Auth, "session expired; run `stripe login` to re-authenticate")
 		}
 		return fmt.Errorf("failed to refresh session: %w", err)
 	}

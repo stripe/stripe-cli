@@ -184,10 +184,10 @@ func waitForReauthCompletion(ctx context.Context, accessBaseURL, apiBaseURL, acc
 		switch {
 		case errors.Is(err, context.Canceled):
 			ansi.ClearLine(os.Stdout)
-			fmt.Println("Canceled. Run 'stripe whoami' to see the accounts you're logged in to or 'stripe login --new-session' to log in as a different user.")
+			fmt.Println("Canceled. Run `stripe whoami` to see the accounts you're logged in to or `stripe login --new-session` to log in as a different user.")
 			return nil
 		case errors.Is(err, errReauthTimeout):
-			fmt.Println("Still waiting on the re-authorization. Run 'stripe whoami' once you've finished.")
+			fmt.Println("Still waiting on the re-authorization. Run `stripe whoami` once you've finished.")
 			return nil
 		default:
 			return err
@@ -276,7 +276,7 @@ func fetchReauthURL(ctx context.Context, accessBaseURL, accessToken string) (str
 		}
 		return r.ReauthURL, nil
 	case http.StatusUnauthorized:
-		return "", errorcategory.Errorf(errorcategory.Auth, "session expired or revoked; run 'stripe login' to authenticate again")
+		return "", errorcategory.Errorf(errorcategory.Auth, "session expired or revoked; run `stripe login` to authenticate again")
 	case http.StatusBadRequest:
 		return "", errorcategory.Errorf(errorcategory.Auth, "invalid reauth request (invalid_request); check your configuration")
 	default:

@@ -175,7 +175,7 @@ func TestRun_MissingCredentialsDiscoveryFailures(t *testing.T) {
 				category, ok := errorcategory.Get(err)
 				require.True(t, ok)
 				require.Equal(t, errorcategory.Auth, category)
-				require.EqualError(t, err, "You're not logged in.\nRun 'stripe login', check the account with 'stripe whoami', then retry 'stripe plugin install example'.")
+				require.EqualError(t, err, "You're not logged in.\nRun `stripe login`, check the account with `stripe whoami`, then retry `stripe plugin install example`.")
 				var notFound *plugins.ErrPluginNotFound
 				require.ErrorAs(t, err, &notFound)
 				require.Equal(t, "example", notFound.Name)
@@ -382,9 +382,9 @@ func TestRun_MissingCredentials_OffersLoginDespiteSavedAccount(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.True(t, loginCalled)
-	assert.Equal(t, "You're not logged in.\nRun 'stripe login', check the account with 'stripe whoami', then retry 'stripe plugin install docs'.\n\n"+
-		"Press Enter to run 'stripe login', or type anything to cancel: "+
-		"Run 'stripe whoami' to verify the active account before retrying your command.\n", p.output())
+	assert.Equal(t, "You're not logged in.\nRun `stripe login`, check the account with `stripe whoami`, then retry `stripe plugin install docs`.\n\n"+
+		"Press Enter to run `stripe login`, or type anything to cancel: "+
+		"Run `stripe whoami` to verify the active account before retrying your command.\n", p.output())
 	assert.Contains(t, debugOutput.String(), cause.Error())
 	assert.Empty(t, p.errOutput())
 }
