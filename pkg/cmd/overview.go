@@ -106,10 +106,9 @@ func newOverviewCmd() *overviewCmd {
 	oc := &overviewCmd{}
 
 	oc.cmd = &cobra.Command{
-		Use:    "overview",
-		Args:   validators.NoArgs,
-		Hidden: true,
-		Short:  "Show recommendations for your integration",
+		Use:   "overview",
+		Args:  validators.NoArgs,
+		Short: "Show recommendations for your integration",
 		Long: `Show recommendations Stripe has for your integration, along with how to
 make each change, and your account's default API version.
 
