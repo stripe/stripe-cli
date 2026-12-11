@@ -112,7 +112,7 @@ func TestInstall(t *testing.T) {
 	config := &TestConfig{}
 	config.InitConfig()
 	manifestContent, _ := os.ReadFile("./test_artifacts/plugins.toml")
-	testServers := setUpServers(t, manifestContent, nil)
+	testServers := setUpServers(t, manifestContent)
 
 	plugin, _ := LookUpPlugin(context.Background(), config, fs, "appA")
 	err := plugin.Install(context.Background(), config, fs, "2.0.1", testServers.StripeServer.URL, testServers.StripeServer.URL, HookBaseURLs{})
@@ -133,7 +133,7 @@ func TestInstallRollsBackPersistedStateWhenConfigWriteFails(t *testing.T) {
 	}
 	config.InitConfig()
 	manifestContent, _ := os.ReadFile("./test_artifacts/plugins.toml")
-	testServers := setUpServers(t, manifestContent, nil)
+	testServers := setUpServers(t, manifestContent)
 	defer testServers.CloseAll()
 
 	plugin, _ := LookUpPlugin(context.Background(), config, fs, "appA")
@@ -175,7 +175,7 @@ func TestInstallUsesPluginMetadataEndpointWhenAPIKeyAvailable(t *testing.T) {
 			require.False(t, req.URL.Query().Has("machine_uuid"))
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      fmt.Sprintf("%s/appA/2.0.1/%s/%s/stripe-cli-app-a", artifactoryServer.URL, runtime.GOOS, runtime.GOARCH),
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			res.Write(body)
@@ -218,7 +218,7 @@ func TestInstallUsesAnonymousPluginMetadataEndpointWhenAPIKeyUnavailable(t *test
 			require.False(t, req.URL.Query().Has("machine_uuid"))
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      fmt.Sprintf("%s/appA/2.0.1/%s/%s/stripe-cli-app-a", artifactoryServer.URL, runtime.GOOS, runtime.GOARCH),
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			res.Write(body)
@@ -288,7 +288,7 @@ func TestInstallFailsIfMetadataBinaryURLReturnsNotFound(t *testing.T) {
 		case "/v1/stripecli/get-plugin-metadata":
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      fmt.Sprintf("%s/appA/2.0.1/%s/%s/binary", artifactoryServer.URL, runtime.GOOS, runtime.GOARCH),
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			res.Write(body)
@@ -325,7 +325,7 @@ func TestInstallFailsIfMetadataBinaryDownloadFails(t *testing.T) {
 		case "/v1/stripecli/get-plugin-metadata":
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      fmt.Sprintf("%s/appA/2.0.1/%s/%s/binary", artifactoryServer.URL, runtime.GOOS, runtime.GOARCH),
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			res.Write(body)
@@ -361,7 +361,7 @@ func TestInstallPersistsLocalMetadataWithoutManifest(t *testing.T) {
 		case "/v1/stripecli/get-plugin-metadata":
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      fmt.Sprintf("%s/appA/2.0.1/%s/%s/stripe-cli-app-a", artifactoryServer.URL, runtime.GOOS, runtime.GOARCH),
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			res.Write(body)
@@ -402,7 +402,7 @@ func TestResolvePluginForInstallUsesMetadataWithoutCachedManifest(t *testing.T) 
 			metadataLookups++
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      "https://example.test/appA/2.0.1",
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			res.Write(body)
@@ -440,7 +440,7 @@ func TestResolvePluginForInstallResolvesLatestVersionFromMetadata(t *testing.T) 
 			require.Equal(t, "", req.URL.Query().Get("version"))
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      "https://example.test/appA/latest",
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			res.Write(body)
@@ -509,7 +509,7 @@ func TestResolvedPluginInstallUsesResolvedMetadataWithoutSecondLookup(t *testing
 			metadataLookups++
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      fmt.Sprintf("%s/appA/2.0.1/%s/%s/stripe-cli-app-a", artifactoryServer.URL, runtime.GOOS, runtime.GOARCH),
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			res.Write(body)
@@ -633,7 +633,7 @@ func TestResolvePluginForAutoInstallPrefersFreshMetadataWhenLocalMetadataIsStale
 	require.NoError(t, writeLocalPluginMetadata(config, fs, stalePlugin))
 
 	manifestContent, _ := os.ReadFile("./test_artifacts/plugins.toml")
-	testServers := setUpServers(t, manifestContent, nil)
+	testServers := setUpServers(t, manifestContent)
 	defer testServers.CloseAll()
 
 	resolvedPlugin, err := resolvePluginForAutoInstall(context.Background(), config, fs, "appA", testServers.StripeServer.URL, testServers.StripeServer.URL)
@@ -699,7 +699,7 @@ func TestInstallFailsIfNoAPIKeyAndMetadataReturnsNoBinaryURL(t *testing.T) {
 		case "/ajax/stripecli/plugins_metadata":
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      "",
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			res.Write(body)
@@ -720,7 +720,7 @@ func TestInstallFailsIfChecksumCouldNotBeFound(t *testing.T) {
 	config := &TestConfig{}
 	config.InitConfig()
 	manifestContent, _ := os.ReadFile("./test_artifacts/plugins.toml")
-	testServers := setUpServers(t, manifestContent, nil)
+	testServers := setUpServers(t, manifestContent)
 
 	plugin, _ := LookUpPlugin(context.Background(), config, fs, "appA")
 	err := plugin.Install(context.Background(), config, fs, "0.0.0", testServers.StripeServer.URL, testServers.StripeServer.URL, HookBaseURLs{})
@@ -740,7 +740,7 @@ func TestInstallationFailsIfChecksumDoesNotMatch(t *testing.T) {
 	config := &TestConfig{}
 	config.InitConfig()
 	manifestContent, _ := os.ReadFile("./test_artifacts/plugins.toml")
-	testServers := setUpServers(t, manifestContent, nil)
+	testServers := setUpServers(t, manifestContent)
 
 	plugin, _ := LookUpPlugin(context.Background(), config, fs, "appB")
 	err := plugin.Install(context.Background(), config, fs, "1.2.1", testServers.StripeServer.URL, testServers.StripeServer.URL, HookBaseURLs{})
@@ -760,7 +760,7 @@ func TestInstallCleansOtherVersionsOfPlugin(t *testing.T) {
 	config := &TestConfig{}
 	config.InitConfig()
 	manifestContent, _ := os.ReadFile("./test_artifacts/plugins.toml")
-	testServers := setUpServers(t, manifestContent, nil)
+	testServers := setUpServers(t, manifestContent)
 
 	// Download plugin version 0.0.1
 	plugin, _ := LookUpPlugin(context.Background(), config, fs, "appA")
@@ -789,7 +789,7 @@ func TestInstallDoesNotCleanIfInstallFails(t *testing.T) {
 	config := &TestConfig{}
 	config.InitConfig()
 	manifestContent, _ := os.ReadFile("./test_artifacts/plugins.toml")
-	testServers := setUpServers(t, manifestContent, nil)
+	testServers := setUpServers(t, manifestContent)
 
 	// Download valid plugin
 	plugin, _ := LookUpPlugin(context.Background(), config, fs, "appA")
@@ -1217,7 +1217,7 @@ func TestUninstall(t *testing.T) {
 	config := &TestConfig{}
 	config.InitConfig()
 	manifestContent, _ := os.ReadFile("./test_artifacts/plugins.toml")
-	testServers := setUpServers(t, manifestContent, nil)
+	testServers := setUpServers(t, manifestContent)
 
 	// install a plugin to be uninstalled
 	plugin, _ := LookUpPlugin(context.Background(), config, fs, "appA")

@@ -1195,34 +1195,6 @@ func validatePluginManifest(body []byte) (*PluginList, error) {
 	return &manifestBody, nil
 }
 
-// mergePluginLists merges additional plugin lists into the main plugin list, in place
-func mergePluginLists(pluginList *PluginList, additionalPluginLists []*PluginList) {
-	for _, list := range additionalPluginLists {
-		for _, pl := range list.Plugins {
-			addPluginToList(pluginList, pl)
-		}
-	}
-}
-
-func addPluginToList(pluginList *PluginList, pl Plugin) {
-	idx := findPluginIndex(pluginList, pl)
-	if idx == -1 {
-		pluginList.Plugins = append(pluginList.Plugins, pl)
-	} else {
-		pluginList.Plugins[idx].Releases = append(pluginList.Plugins[idx].Releases, pl.Releases...)
-		sortPluginReleases(pluginList.Plugins[idx].Releases)
-	}
-}
-
-func findPluginIndex(list *PluginList, p Plugin) int {
-	for i, pp := range list.Plugins {
-		if pp.MagicCookieValue == p.MagicCookieValue {
-			return i
-		}
-	}
-	return -1
-}
-
 type remoteResourceNotFoundError struct {
 	URL string
 }
