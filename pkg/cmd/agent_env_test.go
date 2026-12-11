@@ -16,6 +16,7 @@ func clearAgentEnv(t *testing.T) {
 	for _, key := range []string{
 		"AI_AGENT",
 		"AGENT",
+		"ANTIGRAVITY_AGENT",
 		"ANTIGRAVITY_CLI_ALIAS",
 		"CLAUDECODE",
 		"CLAUDE_CODE_ENTRYPOINT",

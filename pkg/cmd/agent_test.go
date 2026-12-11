@@ -129,7 +129,7 @@ func TestAgentSetupStatusRejectsProjectExecutables(t *testing.T) {
 			require.NoError(t, os.MkdirAll(cwd, 0755))
 			require.NoError(t, os.MkdirAll(bin, 0755))
 			require.NoError(t, os.WriteFile(filepath.Join(project, "package.json"), nil, 0644))
-			for _, name := range []string{"claude", "codex", "grok", "openclaw"} {
+			for _, name := range []string{"claude", "codex", "grok", "openclaw", "agy"} {
 				if runtime.GOOS == "windows" {
 					name += ".cmd"
 				}
@@ -150,6 +150,7 @@ func TestAgentSetupStatusRejectsProjectExecutables(t *testing.T) {
 				agentsetup.NewCodexProvider(scanner, run),
 				agentsetup.NewGrokProvider(scanner, run),
 				agentsetup.NewOpenclawProvider(scanner, run),
+				agentsetup.NewAntigravityProvider(scanner, run),
 			} {
 				setup.providers[p.ID()] = p
 			}
@@ -164,7 +165,7 @@ func TestAgentSetupStatusRejectsProjectExecutables(t *testing.T) {
 			if slices.Contains(args, "--json") {
 				var result agentSetupJSON
 				require.NoError(t, json.Unmarshal([]byte(output), &result))
-				require.Len(t, result.Clients, 4)
+				require.Len(t, result.Clients, 5)
 				for _, client := range result.Clients {
 					require.False(t, client.Detected)
 					require.Empty(t, client.ExecutablePath)
@@ -384,7 +385,7 @@ func TestAgentSetupNoClaudeDoesNotFail(t *testing.T) {
 }
 
 func TestAgentSetupInstallsAllDetectedClients(t *testing.T) {
-	agentNames := []string{"/usr/local/bin/claude", "/usr/local/bin/codex", "/usr/local/bin/openclaw", "/usr/local/bin/grok"}
+	agentNames := []string{"/usr/local/bin/claude", "/usr/local/bin/codex", "/usr/local/bin/openclaw", "/usr/local/bin/grok", "/usr/local/bin/agy"}
 	var installed []string
 	record := func(_ context.Context, name string, args ...string) ([]byte, error) {
 		if slices.Contains(agentNames, name) {
@@ -397,9 +398,10 @@ func TestAgentSetupInstallsAllDetectedClients(t *testing.T) {
 	codex := codexMissingProvider(record)
 	openclaw := openclawMissingProvider(t, record)
 	grok := grokMissingProvider(record)
+	antigravity := antigravityMissingProvider(record)
 
 	setup := testAgentSetupCmd()
-	setup.providers = map[string]agentsetup.Provider{claude.ID(): claude, codex.ID(): codex, openclaw.ID(): openclaw, grok.ID(): grok}
+	setup.providers = map[string]agentsetup.Provider{claude.ID(): claude, codex.ID(): codex, openclaw.ID(): openclaw, grok.ID(): grok, antigravity.ID(): antigravity}
 	setup.callingAgent = func() string { return "" } // no agent -> install all detected
 	setup.cmd.SetContext(context.Background())
 
@@ -412,7 +414,8 @@ func TestAgentSetupInstallsAllDetectedClients(t *testing.T) {
 	require.Contains(t, output, "Codex CLI")
 	require.Contains(t, output, "OpenClaw")
 	require.Contains(t, output, "Grok")
-	require.Contains(t, output, "4 installed, 0 updated, 0 skipped, 0 errors")
+	require.Contains(t, output, "Antigravity")
+	require.Contains(t, output, "5 installed, 0 updated, 0 skipped, 0 errors")
 }
 
 func TestAgentSetupClientFlagLimitsToOne(t *testing.T) {
@@ -487,6 +490,12 @@ func TestAgentSetupAutoInstallsForCallingAgent(t *testing.T) {
 			displayName:  "OpenClaw",
 			agent:        "openclaw",
 			makeProvider: func(record agentsetup.RunCommandFunc) agentsetup.Provider { return openclawMissingProvider(t, record) },
+		},
+		{
+			name:         "antigravity",
+			displayName:  "Antigravity",
+			agent:        "agy",
+			makeProvider: func(record agentsetup.RunCommandFunc) agentsetup.Provider { return antigravityMissingProvider(record) },
 		},
 	}
 
@@ -627,6 +636,29 @@ func openclawMissingProvider(t *testing.T, record agentsetup.RunCommandFunc) age
 					return nil, nil
 				}
 				return []byte(`{"plugins":[]}`), nil
+			},
+		},
+	}
+}
+
+// antigravityMissingProvider returns an Antigravity provider that detects the
+// binary, starts with the Stripe plugin not installed, and records install
+// commands via record.
+func antigravityMissingProvider(record agentsetup.RunCommandFunc) agentsetup.AntigravityProvider {
+	return agentsetup.AntigravityProvider{
+		ProviderConfig: agentsetup.ProviderConfig{
+			Scanner:     agentsetup.Scanner{LookPath: func(string) (string, error) { return "/usr/local/bin/agy", nil }},
+			Client:      agentsetup.ClientAntigravity,
+			BinaryName:  agentsetup.AntigravityBinaryName,
+			DisplayName: agentsetup.AntigravityDisplayName,
+			RunCommand: func(ctx context.Context, name string, args ...string) ([]byte, error) {
+				if args[1] == "install" {
+					if record != nil {
+						return record(ctx, name, args...)
+					}
+					return nil, nil
+				}
+				return []byte(`[]`), nil
 			},
 		},
 	}
