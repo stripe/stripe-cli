@@ -42,9 +42,13 @@ func isNotFound(err error) bool {
 const bubbleTop = 3
 
 // printNotFound has the llama tell the user, in a speech bubble, that page
-// doesn't exist.
+// doesn't exist. AI agents get the message as a plain string instead.
 func (r *RootCommand) printNotFound(cmd *cobra.Command, page string) {
 	w := cmd.ErrOrStderr()
+	if useragent.DetectAIAgent(os.Getenv) != "" {
+		_, _ = fmt.Fprintln(w, "Page not found, try `stripe docs search`.")
+		return
+	}
 	_, _ = fmt.Fprintln(w, r.renderNotFound(page, r.useColor(w)))
 }
 

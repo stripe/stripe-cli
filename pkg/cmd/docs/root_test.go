@@ -486,6 +486,7 @@ func TestRootCommand_NoTUI_RendersOutput(t *testing.T) {
 }
 
 func TestRootCommand_NotFoundShowsLlama(t *testing.T) {
+	clearAgentEnv(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	}))
@@ -515,6 +516,28 @@ func TestRootCommand_NotFoundShowsLlama(t *testing.T) {
 	assert.Contains(t, stderr.String(), "maybe try `stripe docs search`?")
 	assert.NotContains(t, stderr.String(), "\x1b[", "no color when stderr isn't a terminal")
 	assert.NotContains(t, stderr.String(), "returned 404")
+	assert.Empty(t, stdout.String())
+}
+
+func TestRootCommand_NotFoundForAgentIsPlain(t *testing.T) {
+	clearAgentEnv(t)
+	t.Setenv("CLAUDECODE", "1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+	client := docs.NewClient("test").WithOptions(docs.WithBaseURL(server.URL))
+	root := cmd.New().WithOptions(cmd.WithClient(client)).Root()
+	var stdout, stderr bytes.Buffer
+	root.SetOut(&stdout)
+	root.SetErr(&stderr)
+	root.SetArgs([]string{"lorem-ipsum"})
+
+	err := root.ExecuteContext(context.Background())
+
+	var notFound *cmd.PageNotFoundError
+	require.ErrorAs(t, err, &notFound)
+	assert.Equal(t, "Page not found, try `stripe docs search`.\n", stderr.String())
 	assert.Empty(t, stdout.String())
 }
 
