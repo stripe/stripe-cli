@@ -131,6 +131,8 @@ Read API Reference pages by their identifier:
 	prefsCmd.GroupID = docsGroup.ID
 	r.cmd.AddCommand(prefsCmd)
 
+	r.cmd.AddCommand(r.newLlamaCmd())
+
 	return r
 }
 
@@ -379,6 +381,7 @@ func (r *RootCommand) show(cmd *cobra.Command, page *pkgdocs.Page, extraOpts ...
 	if r.useTUI(cmd) {
 		opts := []tui.Option{
 			tui.WithClient(r.client),
+			tui.WithLlama(r.llamaGame(cmd.Context())),
 			tui.WithRendererOptions(r.rendererOpts...),
 			tui.WithStyles(r.styles()),
 		}

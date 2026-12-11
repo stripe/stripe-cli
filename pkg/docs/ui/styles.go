@@ -19,6 +19,10 @@ type palette struct {
 	overlay  color.Color // elevated surface
 	success  color.Color
 	danger   color.Color
+	// failure and onFailure are a softer red fill, and the text on it, for
+	// error alerts.
+	failure   color.Color
+	onFailure color.Color
 
 	dotBright color.Color
 	dotMid    color.Color
@@ -36,6 +40,9 @@ var darkPalette = palette{
 	success:  lipgloss.Color("#2b8700"),
 	danger:   lipgloss.Color("#FF0000"),
 
+	failure:   lipgloss.Color("#ec7a8c"),
+	onFailure: lipgloss.Color("#2e0610"),
+
 	dotBright: lipgloss.Color("#3c147c"),
 	dotMid:    lipgloss.Color("#5f4cfe"),
 	dotDim:    lipgloss.Color("#b1a7fd"),
@@ -51,6 +58,9 @@ var lightPalette = palette{
 	overlay:  lipgloss.Color("#d5dbe1"),
 	success:  lipgloss.Color("#217005"),
 	danger:   lipgloss.Color("#df1b41"),
+
+	failure:   lipgloss.Color("#f5a3b1"),
+	onFailure: lipgloss.Color("#6e0f24"),
 
 	dotBright: lipgloss.Color("#3c147c"),
 	dotMid:    lipgloss.Color("#5f4cfe"),
@@ -76,6 +86,7 @@ type Styles struct {
 	Bar        lipgloss.Style
 	Brand      lipgloss.Style
 	Success    lipgloss.Style
+	Failure    lipgloss.Style
 	Help       lipgloss.Style
 	StatusHelp lipgloss.Style
 
@@ -125,6 +136,7 @@ func NewStyles(isDark bool) Styles {
 		Bar:        lipgloss.NewStyle().Background(p.surface).Foreground(p.text),
 		Brand:      lipgloss.NewStyle().Bold(true).Background(p.accent).Foreground(p.onAccent).Padding(0, 1),
 		Success:    lipgloss.NewStyle().Background(p.success).Foreground(p.onAccent),
+		Failure:    lipgloss.NewStyle().Background(p.failure).Foreground(p.onFailure),
 		Help:       lipgloss.NewStyle().Background(p.overlay).Foreground(p.text).Padding(0, 1),
 		StatusHelp: lipgloss.NewStyle().Background(p.overlay).Foreground(p.text).Padding(0, 1),
 

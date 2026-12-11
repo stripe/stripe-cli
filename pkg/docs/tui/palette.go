@@ -61,6 +61,15 @@ func (r reference) Description() string {
 	return r.url.String()
 }
 
+var llamaCommand = palette.Command{
+	ID:   "llama",
+	Name: "Visit the llama",
+	Desc: "Feed and pet your llama",
+	Run: func() tea.Cmd {
+		return func() tea.Msg { return openLlamaMsg{} }
+	},
+}
+
 // Palette wraps the foam palette model with visibility state and
 // overlay rendering.
 type Palette struct {
@@ -99,7 +108,12 @@ func newPalette(page Page, doc *markdown.Document, client *docs.Client, opts ...
 		Match: func(s string) bool { return strings.HasPrefix(s, ">") },
 		Query: func(s string) string { return strings.TrimSpace(strings.TrimPrefix(s, ">")) },
 		Items: func(_ palette.Model, q string) []palette.Item {
-			return palette.FilterFuzzy(commands, q)
+			items := palette.FilterFuzzy(commands, q)
+			// The llama is a secret: it only appears when asked for by name.
+			if strings.Contains(strings.ToLower(q), "llama") {
+				items = append([]palette.Item{llamaCommand}, items...)
+			}
+			return items
 		},
 	}
 

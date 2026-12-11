@@ -12,10 +12,12 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/stripe/stripe-cli/pkg/docs/palette"
 
 	"github.com/stripe/stripe-cli/pkg/docs"
+	"github.com/stripe/stripe-cli/pkg/docs/llama"
 	"github.com/stripe/stripe-cli/pkg/docs/markdown"
 	"github.com/stripe/stripe-cli/pkg/docs/ui"
 	"github.com/stripe/stripe-cli/pkg/open"
@@ -32,9 +34,17 @@ type openWithQueryMsg string
 
 type statusMsg string
 
-type clearStatusMsg struct{}
+// errorStatusMsg is a statusMsg shown as a failure.
+type errorStatusMsg string
+
+// clearStatusMsg clears the status message, unless a newer one (with a later
+// seq) has replaced it.
+type clearStatusMsg struct{ seq int }
 
 type quitAfterMouseResetMsg struct{}
+
+// openLlamaMsg switches the TUI to the llama view.
+type openLlamaMsg struct{}
 
 type pageReadyMsg struct {
 	page Page
@@ -84,7 +94,17 @@ type Model struct {
 	ready         bool
 	loading       bool
 	statusMessage string
+	statusIsError bool
+	statusSeq     int
 	quitting      bool
+
+	// Llama
+	llamaGame      *llama.Game
+	llama          llama.Model
+	llamaOpen      bool
+	startWithLlama bool
+	// helpBeforeLlama restores the docs help state when the llama closes.
+	helpBeforeLlama bool
 
 	// Landing animation
 	shape      parallelogram
@@ -126,6 +146,17 @@ func WithPage(p Page) Option {
 // user lands directly in the search palette.
 func WithPaletteInput(q string) Option {
 	return func(m *Model) { m.initialQuery = q }
+}
+
+// WithLlama sets the llama game. Without it the TUI uses an in-memory game
+// that is forgotten on exit.
+func WithLlama(g *llama.Game) Option {
+	return func(m *Model) { m.llamaGame = g }
+}
+
+// WithLlamaOpen starts the TUI in the llama view.
+func WithLlamaOpen() Option {
+	return func(m *Model) { m.startWithLlama = true }
 }
 
 // WithKeyMap sets a custom keymap.
@@ -171,6 +202,11 @@ func New(opts ...Option) Model {
 		m.shape = newParallelogram(paraWidth, paraHeight)
 	}
 
+	if m.llamaGame == nil {
+		m.llamaGame = llama.NewGame()
+	}
+	m.llama = llama.New(m.llamaGame, m.styles)
+
 	m.palette = m.newPalette()
 	m.setScrollEnabled(!m.isLanding())
 
@@ -201,6 +237,20 @@ func (m *Model) WithOptions(opts ...Option) {
 
 // Init returns the initial command to run when the TUI starts.
 func (m Model) Init() tea.Cmd {
+	var cmds []tea.Cmd
+	if m.startWithLlama {
+		cmds = append(cmds, func() tea.Msg { return openLlamaMsg{} })
+	}
+	if cmd := m.init(); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
+	if !m.isLanding() {
+		cmds = append(cmds, m.forageCmd(llama.PageChance))
+	}
+	return tea.Batch(cmds...)
+}
+
+func (m Model) init() tea.Cmd {
 	if m.isLanding() {
 		if m.initialQuery != "" {
 			return tea.Batch(m.shape.tick, func() tea.Msg {
@@ -304,18 +354,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.palette.Dismiss()
 		return m, nil
 
+	case openLlamaMsg, llama.CloseMsg:
+		return m.toggleLlama(msg)
+
 	case palette.SelectedMsg:
 		return m.handleSelected(msg)
 
-	case statusMsg:
-		m.loading = false
-		m.statusMessage = string(msg)
-		return m, tea.Tick(statusMessageTimeout, func(_ time.Time) tea.Msg {
-			return clearStatusMsg{}
-		})
+	case statusMsg, errorStatusMsg, llama.AlertMsg:
+		return m.handleStatus(msg)
 
 	case clearStatusMsg:
-		m.statusMessage = ""
+		if msg.seq == m.statusSeq {
+			m.statusMessage = ""
+			m.statusIsError = false
+		}
 		return m, nil
 
 	case animationFrameMsg:
@@ -343,6 +395,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKey(msg)
 	}
 
+	if m.llamaOpen {
+		m.llama, cmd = m.llama.Update(msg)
+		return m, cmd
+	}
+
 	if m.palette.Visible() {
 		m.palette.Model, cmd = m.palette.Update(msg)
 		m.palette.syncKeyMap()
@@ -350,9 +407,57 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if !m.isLanding() {
+		before := m.viewport.YOffset()
 		m.viewport, cmd = m.viewport.Update(msg)
+		if m.viewport.YOffset() != before {
+			cmd = tea.Batch(cmd, m.forageCmd(llama.ScrollChance))
+		}
 	}
 	return m, cmd
+}
+
+// handleStatus shows a statusMsg, errorStatusMsg, or llama alert.
+func (m Model) handleStatus(msg tea.Msg) (Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case errorStatusMsg:
+		return m.showStatus(string(msg), true)
+	case llama.AlertMsg:
+		return m.showStatus(msg.Text, msg.Error)
+	case statusMsg:
+		return m.showStatus(string(msg), false)
+	}
+	return m, nil
+}
+
+// showStatus flashes a message in the status bar for statusMessageTimeout.
+func (m Model) showStatus(text string, isError bool) (Model, tea.Cmd) {
+	m.loading = false
+	m.statusMessage = text
+	m.statusIsError = isError
+	m.statusSeq++
+	seq := m.statusSeq
+	return m, tea.Tick(statusMessageTimeout, func(_ time.Time) tea.Msg {
+		return clearStatusMsg{seq: seq}
+	})
+}
+
+// toggleLlama opens (openLlamaMsg) or closes (llama.CloseMsg) the llama
+// view. Opening expands the help so new visitors see the controls; closing
+// restores the docs help to how it was.
+func (m Model) toggleLlama(msg tea.Msg) (Model, tea.Cmd) {
+	if _, closing := msg.(llama.CloseMsg); closing {
+		m.llamaOpen = false
+		m.help.ShowAll = m.helpBeforeLlama
+		m.viewport.SetHeight(m.viewportHeight())
+		return m, nil
+	}
+	m.palette.Dismiss()
+	if !m.llamaOpen {
+		m.helpBeforeLlama = m.help.ShowAll
+	}
+	m.llamaOpen = true
+	m.help.ShowAll = true
+	return m, m.llama.Open()
 }
 
 // updateWithPage updates the model with a newly fetched page, replacing the
@@ -386,7 +491,24 @@ func (m Model) updateWithPage(page Page, doc *markdown.Document, render, push bo
 			m.setRenderedContent(rendered, fragment, offset)
 		}
 	}
+	if push {
+		return m, m.forageCmd(llama.PageChance)
+	}
 	return m, nil
+}
+
+// forageCmd rolls for llama food with the given chance and announces any
+// find in the status bar.
+func (m Model) forageCmd(chance float64) tea.Cmd {
+	if m.llamaGame == nil {
+		return nil
+	}
+	it, ok := m.llamaGame.Forage(chance)
+	if !ok {
+		return nil
+	}
+	msg := fmt.Sprintf("%s You found %s!", it.Icon, it.Found)
+	return func() tea.Msg { return statusMsg(msg) }
 }
 
 func (m *Model) setRenderedContent(rendered markdown.RenderedDocument, fragment string, fallbackOffset int) {
@@ -418,18 +540,18 @@ func (m Model) handleSelected(msg palette.SelectedMsg) (Model, tea.Cmd) {
 		return m, func() tea.Msg {
 			u, err := url.Parse(hit.url)
 			if err != nil {
-				return statusMsg("Invalid URL")
+				return errorStatusMsg("Invalid URL")
 			}
 			fetched, err := client.FetchPage(context.Background(), u)
 			if err != nil {
-				return statusMsg("Failed to load page")
+				return errorStatusMsg("Failed to load page")
 			}
 			if fetched.URL != nil {
 				fetched.URL.Fragment = u.Fragment
 			}
 			doc, err := markdown.Parse(fetched.Content, markdown.WithRelativeURLs("https://docs.stripe.com"))
 			if err != nil {
-				return statusMsg("Failed to parse page")
+				return errorStatusMsg("Failed to parse page")
 			}
 			return pageReadyMsg{page: Page{Content: fetched.Content, URL: fetched.URL}, doc: doc}
 		}
@@ -452,6 +574,24 @@ func (m Model) handleSelected(msg palette.SelectedMsg) (Model, tea.Cmd) {
 // handleKey processes a key press, delegating to the palette when it is visible.
 func (m Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	var cmd tea.Cmd
+
+	if m.llamaOpen && !m.palette.Visible() {
+		switch {
+		case m.llama.Capturing():
+			if msg.String() == "ctrl+c" {
+				qm, qcmd := m.beginQuit()
+				return qm.(Model), qcmd
+			}
+		case key.Matches(msg, m.keys.Quit):
+			qm, qcmd := m.beginQuit()
+			return qm.(Model), qcmd
+		case key.Matches(msg, m.keys.Help):
+			m.help.ShowAll = !m.help.ShowAll
+			return m, nil
+		}
+		m.llama, cmd = m.llama.Update(msg)
+		return m, cmd
+	}
 
 	if m.palette.Visible() {
 		switch {
@@ -495,13 +635,13 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		qm, qcmd := m.beginQuit()
 		return qm.(Model), qcmd
 	case key.Matches(msg, m.keys.Up):
-		m.viewport.ScrollUp(1)
+		return m.scroll(func(v *viewport.Model) { v.ScrollUp(1) })
 	case key.Matches(msg, m.keys.Down):
-		m.viewport.ScrollDown(1)
+		return m.scroll(func(v *viewport.Model) { v.ScrollDown(1) })
 	case key.Matches(msg, m.keys.PageUp):
-		m.viewport.PageUp()
+		return m.scroll((*viewport.Model).PageUp)
 	case key.Matches(msg, m.keys.PageDown):
-		m.viewport.PageDown()
+		return m.scroll((*viewport.Model).PageDown)
 	case key.Matches(msg, m.keys.OpenInBrowser):
 		if m.isLanding() {
 			_ = open.OpenURL(context.Background(), &url.URL{Scheme: "https", Host: docsHost, Path: "/"}, docsAllowedHosts)
@@ -512,6 +652,17 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.handleBack()
 	}
 	return m, nil
+}
+
+// scroll applies a viewport movement and, if the page moved, rolls for llama
+// food.
+func (m Model) scroll(move func(*viewport.Model)) (Model, tea.Cmd) {
+	before := m.viewport.YOffset()
+	move(&m.viewport)
+	if m.viewport.YOffset() == before {
+		return m, nil
+	}
+	return m, m.forageCmd(llama.ScrollChance)
 }
 
 func (m Model) handleBack() (Model, tea.Cmd) {
@@ -531,13 +682,18 @@ func (m Model) View() tea.View {
 	}
 
 	var content string
-	if m.isLanding() {
+	switch {
+	case m.llamaOpen:
+		content = m.llama.View(m.width, max(1, m.height-statusBarHeight-m.helpHeight())) + "\n" + m.status()
+		if hv := m.helpView(); hv != "" {
+			content += "\n" + hv
+		}
+	case m.isLanding():
 		content = m.landing()
-	} else {
+	default:
 		content = m.viewport.View() + "\n" + m.status()
-		if m.help.ShowAll {
-			helpView := lipgloss.NewStyle().PaddingTop(1).PaddingBottom(1).Render(m.help.View(m.keys))
-			content += "\n" + helpView
+		if hv := m.helpView(); hv != "" {
+			content += "\n" + hv
 		}
 	}
 
@@ -553,12 +709,16 @@ func (m Model) View() tea.View {
 	switch {
 	case m.quitting:
 		view.MouseMode = tea.MouseModeNone
+	case m.llamaOpen:
+		view.MouseMode = tea.MouseModeCellMotion
 	case m.isLanding():
 		view.MouseMode = tea.MouseModeAllMotion
 	default:
 		view.MouseMode = tea.MouseModeCellMotion
 	}
 	switch {
+	case m.llamaOpen:
+		view.WindowTitle = m.enclosureTitle()
 	case m.title != "":
 		view.WindowTitle = m.title
 	case m.doc != nil:
@@ -569,45 +729,99 @@ func (m Model) View() tea.View {
 	return view
 }
 
+// enclosureTitle labels the llama view, e.g. "Mulan's enclosure".
+func (m Model) enclosureTitle() string {
+	return m.llamaGame.Name() + "'s enclosure"
+}
+
+// activeKeys returns the keymap shown in the help view.
+func (m Model) activeKeys() help.KeyMap {
+	if m.llamaOpen {
+		k := llamaHelpKeys{llama: m.llama.Keys(), help: m.keys.Help, quit: m.keys.Quit}
+		// While typing a name, ? and q are text, not shortcuts.
+		k.help.SetEnabled(!m.llama.Capturing())
+		k.quit.SetEnabled(!m.llama.Capturing())
+		return k
+	}
+	return m.keys
+}
+
+// helpView renders the expanded help, or "" when it is collapsed.
+func (m Model) helpView() string {
+	if !m.help.ShowAll {
+		return ""
+	}
+	return lipgloss.NewStyle().PaddingTop(1).PaddingBottom(1).Render(m.help.View(m.activeKeys()))
+}
+
+// helpHeight is the number of lines the expanded help occupies.
+func (m Model) helpHeight() int {
+	hv := m.helpView()
+	if hv == "" {
+		return 0
+	}
+	return strings.Count(hv, "\n") + 1
+}
+
+// llamaHelpKeys adds the docs help and quit bindings to the llama's keys.
+type llamaHelpKeys struct {
+	llama      llama.KeyMap
+	help, quit key.Binding
+}
+
+func (k llamaHelpKeys) ShortHelp() []key.Binding { return []key.Binding{k.help} }
+
+func (k llamaHelpKeys) FullHelp() [][]key.Binding {
+	return append(k.llama.FullHelp(), []key.Binding{k.help, k.quit})
+}
+
 func (m Model) viewportHeight() int {
 	h := m.height - statusBarHeight
-	if m.help.ShowAll {
-		helpView := lipgloss.NewStyle().PaddingTop(1).PaddingBottom(1).Render(m.help.View(m.keys))
-		h -= strings.Count(helpView, "\n") + 1
-	}
+	h -= m.helpHeight()
 	return max(1, h)
 }
 
 func (m Model) status() string {
 	bar := m.styles.Bar
-	if m.statusMessage != "" {
+	switch {
+	case m.statusMessage != "" && m.statusIsError:
+		bar = m.styles.Failure
+	case m.statusMessage != "":
 		bar = m.styles.Success
 	}
 
 	title := m.styles.Brand.Render("Stripe")
 
-	name := ""
-	if m.statusMessage != "" {
-		name = bar.Padding(0, 1).Render(m.statusMessage)
-	} else if m.title != "" {
-		name = bar.Padding(0, 1).Render(m.title)
-	}
-
 	var rightLabel string
-	if m.isLanding() {
+	switch {
+	case m.llamaOpen:
+		rightLabel = "esc back"
+	case m.isLanding():
 		if m.loading {
 			rightLabel = "Loading..."
 		} else {
 			rightLabel = "/ search • ↵ browse"
 		}
-	} else {
+	default:
 		rightLabel = fmt.Sprintf("%3.f%%", m.viewport.ScrollPercent()*100)
 	}
 	rightPill := bar.Padding(0, 1).Render(rightLabel)
 	helpPill := m.styles.StatusHelp.Render("? help")
+	right := rightPill + helpPill
+
+	name := ""
+	switch {
+	case m.statusMessage != "":
+		// Truncate long alerts so the status bar stays on one line.
+		room := m.width - lipgloss.Width(title) - lipgloss.Width(right) - 2
+		name = bar.Padding(0, 1).Render(ansi.Truncate(m.statusMessage, max(0, room), "…"))
+	case m.llamaOpen:
+		name = bar.Padding(0, 1).Render(m.enclosureTitle())
+	case m.title != "":
+		name = bar.Padding(0, 1).Render(m.title)
+	}
 
 	left := title + name
-	right := rightPill + helpPill
 
 	gap := max(0, m.width-lipgloss.Width(left)-lipgloss.Width(right))
 	fill := lipgloss.PlaceHorizontal(gap, lipgloss.Left, "",
@@ -656,14 +870,14 @@ func (m Model) fetchPageCmd(dest *url.URL) tea.Cmd {
 		}
 		fetched, err := client.FetchPage(context.Background(), u)
 		if err != nil {
-			return statusMsg("Failed to load page")
+			return errorStatusMsg("Failed to load page")
 		}
 		if fetched.URL != nil {
 			fetched.URL.Fragment = u.Fragment
 		}
 		doc, err := markdown.Parse(fetched.Content, markdown.WithRelativeURLs("https://docs.stripe.com"))
 		if err != nil {
-			return statusMsg("Failed to parse page")
+			return errorStatusMsg("Failed to parse page")
 		}
 		return pageReadyMsg{
 			page: Page{Content: fetched.Content, URL: fetched.URL},
@@ -679,10 +893,7 @@ func (m Model) landing() string {
 	subtitle := m.styles.LandingSubtitle.Render("Search, browse, and read Stripe documentation from the terminal")
 
 	bodyHeight := m.height - statusBarHeight
-	if m.help.ShowAll {
-		helpView := lipgloss.NewStyle().PaddingTop(1).PaddingBottom(1).Render(m.help.View(m.keys))
-		bodyHeight -= strings.Count(helpView, "\n") + 1
-	}
+	bodyHeight -= m.helpHeight()
 	bodyHeight = max(1, bodyHeight)
 
 	block := lipgloss.JoinVertical(lipgloss.Center, title, subtitle)
@@ -693,9 +904,8 @@ func (m Model) landing() string {
 
 	out := lipgloss.Place(m.width, bodyHeight, lipgloss.Center, lipgloss.Center, block)
 	out += "\n" + m.status()
-	if m.help.ShowAll {
-		helpView := lipgloss.NewStyle().PaddingTop(1).PaddingBottom(1).Render(m.help.View(m.keys))
-		out += "\n" + helpView
+	if hv := m.helpView(); hv != "" {
+		out += "\n" + hv
 	}
 	return out
 }
