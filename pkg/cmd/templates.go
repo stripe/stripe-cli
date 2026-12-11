@@ -309,6 +309,7 @@ func formatAgentGuidance(cmd *cobra.Command) string {
 		fmt.Fprintf(&sb, "  Use %s to set nested params, e.g. %s.\n", ansi.Bold("-d"), ansi.Italic(`-d "metadata[key]=value"`))
 	}
 
+	fmt.Fprintf(&sb, "  Run %s to see Stripe's recommendations for your integration.\n", ansi.Command("stripe overview", cmd.OutOrStdout()))
 	fmt.Fprintf(&sb, "  Run %s to quickly see all available commands.\n", ansi.Command("stripe --map", cmd.OutOrStdout()))
 	fmt.Fprintf(&sb, "  Run %s to discover all available API resources.\n", ansi.Command("stripe resources", cmd.OutOrStdout()))
 	fmt.Fprintf(&sb, "  Run %s to see operations and required/common parameters for a resource.\n", ansi.Command("stripe [resource] --help", cmd.OutOrStdout()))

@@ -62,6 +62,7 @@ func TestFormatAgentGuidance(t *testing.T) {
 	assert.Contains(t, output, "stripe sandboxes create")
 	assert.Contains(t, output, "--api-key")
 	assert.Contains(t, output, "STRIPE_API_KEY")
+	assert.Contains(t, output, "stripe overview")
 	assert.Contains(t, output, "stripe --map")
 	assert.Contains(t, output, "stripe resources")
 	assert.Contains(t, output, "--parent[child]=value")
