@@ -41,7 +41,7 @@ func TestOverviewCmd_UsesActiveContextModeAndInternalVersion(t *testing.T) {
 	assert.True(t, gotOpts.Livemode)
 	assert.Equal(t, internalStripeVersion, gotOpts.StripeVersion)
 	assert.Contains(t, out.String(), "Run `stripe docs /payments/payment-methods/dynamic-payment-methods` and follow the guide to make this change.")
-	assert.NotContains(t, out.String(), "default API version")
+	assert.NotContains(t, out.String(), "Default API version")
 }
 
 func TestOverviewCmd_PrintsDefaultAPIVersion(t *testing.T) {
@@ -54,7 +54,7 @@ func TestOverviewCmd_PrintsDefaultAPIVersion(t *testing.T) {
 	oc.cmd.SetArgs([]string{})
 	require.NoError(t, oc.cmd.Execute())
 
-	assert.Equal(t, "Your account's default API version is 2024-06-20.\n\n"+
+	assert.Equal(t, "Default API version: 2024-06-20\n\n"+
 		"Recommendations:\nUse dynamic payment methods. Run `stripe docs /payments/payment-methods/dynamic-payment-methods` and follow the guide to make this change.\n", out.String())
 }
 
@@ -224,7 +224,7 @@ func TestOverviewCmd_AlertsErrorShowsOnlyTheDefaultAPIVersion(t *testing.T) {
 				stubOverviewSandboxParent(t, "acct_live", true)
 
 				args := tc.args
-				want := "Your account's default API version is 2024-06-20.\n\n"
+				want := "Default API version: 2024-06-20\n\n"
 				if format == "json" {
 					args = append(append([]string{}, args...), "--format", "json")
 					want = ""
