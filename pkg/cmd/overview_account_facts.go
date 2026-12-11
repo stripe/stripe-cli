@@ -30,5 +30,5 @@ func renderDefaultAPIVersion(w io.Writer, version string) {
 	if version == "" {
 		return
 	}
-	fmt.Fprintf(w, "Your account's default API version is %s.\n\n", ansi.Bold(version))
+	fmt.Fprintf(w, "Default API version: %s\n\n", ansi.Bold(version))
 }

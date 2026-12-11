@@ -157,7 +157,7 @@ func TestOverviewCmd_ForceLiveReadsTheLiveAccount(t *testing.T) {
 	out, err := runOverview(t, "--force-live")
 	require.NoError(t, err)
 
-	assert.Equal(t, "Your account's default API version is 2024-06-20.\n\n"+overviewDPMAction, out)
+	assert.Equal(t, "Default API version: 2024-06-20\n\n"+overviewDPMAction, out)
 
 	want := stripe.NewOAKCredentials("oak_123", "acct_live", true)
 	require.NotNil(t, opts.Credentials)
