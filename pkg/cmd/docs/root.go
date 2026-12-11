@@ -322,6 +322,11 @@ func (r *RootCommand) run(cmd *cobra.Command, args []string) error {
 	ref := parseDocsRef(args)
 	page, err := r.client.FetchPage(cmd.Context(), ref)
 	if err != nil {
+		if isNotFound(err) {
+			r.printNotFound(cmd, ref.Path)
+			cmd.SilenceErrors = true
+			return &PageNotFoundError{cause: err}
+		}
 		return fmt.Errorf("fetching page: %w", err)
 	}
 
