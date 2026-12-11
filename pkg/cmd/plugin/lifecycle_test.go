@@ -49,12 +49,7 @@ func newInstallablePluginRegistryServers(t *testing.T, binaryContent []byte) *pl
 `, runtime.GOARCH, runtime.GOOS, hex.EncodeToString(sum[:])))
 
 	artifactoryServer := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {
-		switch req.URL.Path {
-		case "/plugins.toml":
-			_, _ = res.Write(manifest)
-		default:
-			_, _ = res.Write(binaryContent)
-		}
+		_, _ = res.Write(binaryContent)
 	}))
 
 	stripeServer := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {

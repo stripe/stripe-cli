@@ -120,18 +120,9 @@ func (ts *TestServers) CloseAll() {
 }
 
 // setUpServers sets up a local stripe server and artifactory server for unit tests
-func setUpServers(t *testing.T, manifestContent []byte, additionalManifests map[string][]byte) TestServers {
-	additionalManifestNames := []string{}
-	for name := range additionalManifests {
-		additionalManifestNames = append(additionalManifestNames, name)
-	}
-
+func setUpServers(t *testing.T, manifestContent []byte) TestServers {
 	artifactoryServer := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {
 		switch url := req.URL.String(); {
-		case url == "/plugins.toml":
-			res.Write(manifestContent)
-		case contains(additionalManifestNames, strings.TrimPrefix(url, "/")):
-			res.Write(additionalManifests[strings.TrimPrefix(url, "/")])
 		case strings.Contains(url, "/appA/2.0.1"):
 			res.Write([]byte("hello, I am appA_2.0.1"))
 		case strings.Contains(url, "/appA/1.0.1"):
@@ -158,7 +149,7 @@ func setUpServers(t *testing.T, manifestContent []byte, additionalManifests map[
 			opsystem := req.URL.Query().Get("os")
 			arch := req.URL.Query().Get("arch")
 
-			pd := buildPluginMetadataResponse(t, artifactoryServer.URL, pluginName, version, opsystem, arch, manifestContent, additionalManifests)
+			pd := buildPluginMetadataResponse(t, artifactoryServer.URL, pluginName, version, opsystem, arch, manifestContent)
 			body, err := json.Marshal(pd)
 			if err != nil {
 				t.Error(err)
@@ -175,10 +166,10 @@ func setUpServers(t *testing.T, manifestContent []byte, additionalManifests map[
 	}
 }
 
-func buildPluginMetadataResponse(t *testing.T, artifactoryBaseURL, pluginName, version, opsystem, arch string, manifestContent []byte, additionalManifests map[string][]byte) requests.PluginMetadata {
+func buildPluginMetadataResponse(t *testing.T, artifactoryBaseURL, pluginName, version, opsystem, arch string, manifestContent []byte) requests.PluginMetadata {
 	t.Helper()
 
-	pluginManifest := singlePluginManifest(t, pluginName, manifestContent, additionalManifests)
+	pluginManifest := singlePluginManifest(t, pluginName, manifestContent)
 	resolvedVersion := version
 	if resolvedVersion == "" {
 		pluginList, err := validatePluginManifest(pluginManifest)
@@ -203,18 +194,12 @@ func buildPluginMetadataResponse(t *testing.T, artifactoryBaseURL, pluginName, v
 	}
 }
 
-func singlePluginManifest(t *testing.T, pluginName string, manifestContent []byte, additionalManifests map[string][]byte) []byte {
+func singlePluginManifest(t *testing.T, pluginName string, manifestContent []byte) []byte {
 	t.Helper()
 
 	merged := &PluginList{}
 	if len(manifestContent) > 0 {
 		requireNoError(t, toml.Unmarshal(manifestContent, merged))
-	}
-
-	for _, content := range additionalManifests {
-		additionalPluginList := &PluginList{}
-		requireNoError(t, toml.Unmarshal(content, additionalPluginList))
-		mergePluginLists(merged, []*PluginList{additionalPluginList})
 	}
 
 	for _, plugin := range merged.Plugins {
@@ -236,13 +221,4 @@ func requireNoError(t *testing.T, err error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-}
-
-func contains(sl []string, str string) bool {
-	for _, s := range sl {
-		if s == str {
-			return true
-		}
-	}
-	return false
 }

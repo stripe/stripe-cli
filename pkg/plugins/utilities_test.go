@@ -446,7 +446,7 @@ func TestResolvePluginForInstallUsesAnonymousMetadataWithoutCachedManifest(t *te
 			require.False(t, req.URL.Query().Has("machine_uuid"))
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      "https://example.test/appA/2.0.1",
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			_, _ = res.Write(body)
@@ -516,7 +516,7 @@ func TestResolvePluginForInstallWhenAPIKeyExpired(t *testing.T) {
 				assert.Empty(t, req.Header.Get("Authorization"))
 				body, err := json.Marshal(requests.PluginMetadata{
 					BinaryURL:      "https://example.test/appA/2.0.1",
-					PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+					PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 				})
 				assert.NoError(t, err)
 				_, _ = res.Write(body)
@@ -1045,7 +1045,7 @@ func TestBackfillMissingInstalledPluginMetadataWritesLocalMetadata(t *testing.T)
 			requestedVersion = req.URL.Query().Get("version")
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      "https://example.test/appA/2.0.1",
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			_, _ = res.Write(body)
@@ -1129,7 +1129,7 @@ func TestBackfillMissingInstalledPluginMetadataSkipsStaleCachedManifest(t *testi
 			requestedVersion = req.URL.Query().Get("version")
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      "https://example.test/appA/2.0.1",
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			_, _ = res.Write(body)
@@ -1276,7 +1276,7 @@ func TestResolvePluginForInstallSucceedsForGAPluginWhenNotLoggedIn(t *testing.T)
 		case "/ajax/stripecli/plugins_metadata":
 			body, err := json.Marshal(requests.PluginMetadata{
 				BinaryURL:      "https://example.test/appA/2.0.1",
-				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent, nil)),
+				PluginManifest: string(singlePluginManifest(t, "appA", manifestContent)),
 			})
 			require.NoError(t, err)
 			_, _ = res.Write(body)
@@ -1714,38 +1714,21 @@ func TestIsPluginCommand(t *testing.T) {
 	require.False(t, IsPluginCommand(notPluginCmd))
 }
 
-func TestAddPluginToListSortsBySemver(t *testing.T) {
-	pluginList := &PluginList{
-		Plugins: []Plugin{
-			{
-				Shortname:        "test-plugin",
-				MagicCookieValue: "TEST-COOKIE-123",
-				Releases: []Release{
-					{Version: "1.0.0", OS: "darwin", Arch: "amd64"},
-					{Version: "1.2.0", OS: "darwin", Arch: "amd64"},
-				},
-			},
-		},
+func TestSortPluginReleasesSortsBySemver(t *testing.T) {
+	releases := []Release{
+		{Version: "1.0.0", OS: "darwin", Arch: "amd64"},
+		{Version: "1.2.0", OS: "darwin", Arch: "amd64"},
+		{Version: "1.10.0", OS: "darwin", Arch: "amd64"},
+		{Version: "1.9.0", OS: "darwin", Arch: "amd64"},
+		{Version: "2.0.0", OS: "darwin", Arch: "amd64"},
+		{Version: "1.0.1", OS: "darwin", Arch: "amd64"},
 	}
 
-	newPlugin := Plugin{
-		Shortname:        "test-plugin",
-		MagicCookieValue: "TEST-COOKIE-123",
-		Releases: []Release{
-			{Version: "1.10.0", OS: "darwin", Arch: "amd64"},
-			{Version: "1.9.0", OS: "darwin", Arch: "amd64"},
-			{Version: "2.0.0", OS: "darwin", Arch: "amd64"},
-			{Version: "1.0.1", OS: "darwin", Arch: "amd64"},
-		},
-	}
-
-	addPluginToList(pluginList, newPlugin)
-
-	require.Len(t, pluginList.Plugins, 1)
-	require.Len(t, pluginList.Plugins[0].Releases, 6)
+	sortPluginReleases(releases)
 
 	expectedOrder := []string{"1.0.0", "1.0.1", "1.2.0", "1.9.0", "1.10.0", "2.0.0"}
-	for i, release := range pluginList.Plugins[0].Releases {
+	require.Len(t, releases, len(expectedOrder))
+	for i, release := range releases {
 		require.Equal(t, expectedOrder[i], release.Version)
 	}
 }
