@@ -24,7 +24,7 @@
       "method": "post",
       "params": {
         "payment_method": "${payment_method:id}",
-        "payment_method_types": [ "sepa_debit" ],
+        "allowed_payment_method_types": [ "sepa_debit" ],
         "amount": 1000,
         "currency": "eur",
         "confirm": true,

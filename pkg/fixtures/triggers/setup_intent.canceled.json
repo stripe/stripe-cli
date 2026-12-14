@@ -9,7 +9,7 @@
       "method": "post",
       "params": {
         "description": "(created by Stripe CLI)",
-        "payment_method_types": ["card"]
+        "allowed_payment_method_types": ["card"]
       }
     },
     {

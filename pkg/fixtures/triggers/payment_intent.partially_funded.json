@@ -21,7 +21,7 @@
         "currency": "jpy",
         "customer": "${customer:id}",
         "description": "(created by Stripe CLI)",
-        "payment_method_types[]": "customer_balance",
+        "allowed_payment_method_types[]": "customer_balance",
         "payment_method_data[type]": "customer_balance",
         "payment_method_options[customer_balance][funding_type]": "bank_transfer",
         "payment_method_options[customer_balance][bank_transfer][type]": "jp_bank_account",

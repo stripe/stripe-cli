@@ -29,7 +29,7 @@
       "params": {
         "success_url": "https://httpbin.org/post",
         "cancel_url": "https://httpbin.org/post",
-        "payment_method_types": ["sepa_debit"],
+        "allowed_payment_method_types": ["sepa_debit"],
         "mode": "payment",
         "line_items": [
           {
