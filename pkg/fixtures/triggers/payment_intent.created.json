@@ -11,7 +11,7 @@
         "amount": 2000,
         "currency": "usd",
         "description": "(created by Stripe CLI)",
-        "payment_method_types": ["card"]
+        "allowed_payment_method_types": ["card"]
       }
     }
   ]

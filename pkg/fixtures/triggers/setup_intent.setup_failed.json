@@ -12,7 +12,7 @@
         "confirm": "true",
         "description": "(created by Stripe CLI)",
         "payment_method": "pm_card_chargeDeclined",
-        "payment_method_types": ["card"]
+        "allowed_payment_method_types": ["card"]
       }
     }
   ]
