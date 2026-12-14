@@ -26,30 +26,7 @@ func stripANSI(s string) string {
 
 func TestSearchCommand(t *testing.T) {
 	// Exercise human-readable output regardless of the invoking environment.
-	for _, key := range []string{
-		"AI_AGENT",
-		"AGENT",
-		"ANTIGRAVITY_CLI_ALIAS",
-		"CLAUDECODE",
-		"CLAUDE_CODE_ENTRYPOINT",
-		"CLINE_ACTIVE",
-		"CODEX_CI",
-		"CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
-		"CODEX_SANDBOX",
-		"CODEX_SANDBOX_NETWORK_DISABLED",
-		"CODEX_THREAD_ID",
-		"CURSOR_AGENT",
-		"GEMINI_CLI",
-		"GROK_AGENT",
-		"GROK_SESSION_ID",
-		"HERMES_AGENT",
-		"OPENCLAW_SHELL",
-		"OPENCODE",
-		"TERM_PROGRAM",
-		"KIRO_SESSION_ID",
-	} {
-		t.Setenv(key, "")
-	}
+	clearAgentEnv(t)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/_endpoint/search", r.URL.Path)
@@ -247,4 +224,34 @@ func TestDocsCommandsRejectDisallowedAPIBase(t *testing.T) {
 		})
 	}
 	assert.Zero(t, requestCount)
+}
+
+// clearAgentEnv unsets every variable that marks the CLI as run by an AI
+// agent, so tests see human-facing output regardless of where they run.
+func clearAgentEnv(t *testing.T) {
+	t.Helper()
+	for _, key := range []string{
+		"AI_AGENT",
+		"AGENT",
+		"ANTIGRAVITY_CLI_ALIAS",
+		"CLAUDECODE",
+		"CLAUDE_CODE_ENTRYPOINT",
+		"CLINE_ACTIVE",
+		"CODEX_CI",
+		"CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
+		"CODEX_SANDBOX",
+		"CODEX_SANDBOX_NETWORK_DISABLED",
+		"CODEX_THREAD_ID",
+		"CURSOR_AGENT",
+		"GEMINI_CLI",
+		"GROK_AGENT",
+		"GROK_SESSION_ID",
+		"HERMES_AGENT",
+		"OPENCLAW_SHELL",
+		"OPENCODE",
+		"TERM_PROGRAM",
+		"KIRO_SESSION_ID",
+	} {
+		t.Setenv(key, "")
+	}
 }
