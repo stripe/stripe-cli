@@ -33,7 +33,7 @@ concurrency:
 
 # No workflow-wide permissions: each job below opts in to only what it needs.
 # `contents: write` is limited to the three GoReleaser jobs that publish the
-# release, and `id-token: write` to the single job that publishes to npm.
+# release, and `id-token: write` to the Linux and npm jobs for OIDC.
 #
 # Every job that publishes uses the `release` environment and has the same
 # `needs`, so they all start waiting for approval at the same moment and a
@@ -314,6 +314,7 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: write # GoReleaser publishes the GitHub release
+      id-token: write # required for OIDC to Artifactory
     env:
       # https://goreleaser.com/customization/docker_manifest/
       DOCKER_CLI_EXPERIMENTAL: "enabled"
@@ -324,6 +325,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Authenticate to Artifactory
+        id: jfrog
+        uses: jfrog/setup-jfrog-cli@6675b0cafba62cbd35fa7ea400b8add57b450719 # v5.3.7
+        env:
+          JF_URL: https://stripe.jfrog.io
+        with:
+          oidc-provider-name: github-actions-stripe-cli
+          oidc-audience: https://stripe.jfrog.io
+          # Only authenticate; GoReleaser handles publication.
+          disable-auto-build-publish: true
+          disable-auto-evidence-collection: true
+          disable-job-summary: true
       -
         name: Docker Login
         env:
@@ -374,7 +387,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STRIPE_CLI_RELEASE_SIGNING_KEY: ${{ secrets.STRIPE_CLI_RELEASE_SIGNING_KEY }}
-          ARTIFACTORY_SECRET: ${{ secrets.ARTIFACTORY_SECRET }}
+          ARTIFACTORY_SECRET: ${{ steps.jfrog.outputs.oidc-token }}
 
   build-windows:
     needs: [prepare, canary-tests]
