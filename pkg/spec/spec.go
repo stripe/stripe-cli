@@ -162,6 +162,17 @@ var supportedSchemaFields = []string{
 	// Schema yet. If we do start validating responses that come out of
 	// stripe-mock, we may need to observe this as well.
 	"x-stripeBypassValidation",
+
+	// Validation constraints. The CLI leaves validation to the API, so these
+	// are safe to ignore.
+	"maxItems",
+	"maximum",
+	"maxProperties",
+	"minItems",
+	"minimum",
+	"minLength",
+	"minProperties",
+	"x-stripeDecimal",
 }
 
 // Schema is a struct representing a JSON schema.
