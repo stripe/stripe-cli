@@ -97,6 +97,7 @@ jobs:
             [→ Debug this workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
           branch: update-openapi
           base: master
+          labels: api-version-update
           token: ${{ steps.gh-api-token.outputs.token }}
           delete-branch: true
           commit-message: "Update OpenAPI for ${{ inputs.version }}"

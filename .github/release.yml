@@ -20,6 +20,9 @@ changelog:
     - title: Bug fixes
       labels:
         - bug
+    - title: API version updates
+      labels:
+        - api-version-update
     - title: Other user-facing changes
       labels:
         - "*"
