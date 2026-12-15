@@ -229,7 +229,7 @@ setup_path() {
     EXPORT_LINE="export PATH='$QUOTED_DIR':\"\$PATH\""
   fi
 
-  if [ -f "$PROFILE" ] && { grep -qxF -e "$EXPORT_LINE" "$PROFILE" || grep -qF -e "$INSTALL_DIR" "$PROFILE"; }; then
+  if [ -f "$PROFILE" ] && grep -qF -e "$EXPORT_LINE" -e "$INSTALL_DIR" "$PROFILE"; then
     return
   fi
 

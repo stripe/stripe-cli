@@ -4,31 +4,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
 
-function installerFor(platform, env) {
-  switch (platform) {
-    case 'darwin':
-    case 'linux':
-      return {
-        shell: path.basename(env.SHELL || '') || 'unknown',
-        command: '/bin/sh',
-        args: [path.join(__dirname, 'install.sh')],
-      };
-    case 'win32': {
-      const systemPowerShell = env.SystemRoot && path.join(env.SystemRoot,
-        'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-      const command = [systemPowerShell, ...(env.PATH || '').split(path.delimiter)
-        .filter(dir => path.isAbsolute(dir)).map(dir => path.join(dir, 'pwsh.exe'))]
-        .find(file => file && path.isAbsolute(file) && fs.existsSync(file));
-      if (!command) throw new Error('PowerShell is required to run setup on Windows.');
-      return {
-        shell: 'PowerShell',
-        command,
-        args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', path.join(__dirname, 'install.ps1')],
-      };
-    }
-    default:
-      throw new Error(`setup is not supported on ${platform}. See https://docs.stripe.com/stripe-cli`);
+function powerShell(env) {
+  if (env.SystemRoot && path.isAbsolute(env.SystemRoot)) {
+    const systemPowerShell = path.join(env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    if (fs.existsSync(systemPowerShell)) return systemPowerShell;
   }
+  for (const dir of pathEntries(env.PATH)) {
+    const pwsh = path.join(dir, 'pwsh.exe');
+    if (fs.existsSync(pwsh)) return pwsh;
+  }
+  throw new Error('PowerShell is required to run setup on Windows.');
 }
 
 function confirm(question) {
@@ -40,6 +25,10 @@ function confirm(question) {
       prompt.close();
     });
   });
+}
+
+function pathEntries(value = '') {
+  return value.split(path.delimiter).filter(dir => path.isAbsolute(dir));
 }
 
 function globalNpmInstall() {
@@ -70,14 +59,13 @@ function globalNpmInstall() {
       if (fs.realpathSync(cmd) !== fs.realpathSync(shim)) return;
     }
     const realBinDir = fs.realpathSync(binDir);
-    const onPath = (process.env.PATH || '').split(path.delimiter).some(entry => {
+    if (pathEntries(process.env.PATH).some(entry => {
       try {
-        return path.isAbsolute(entry) && fs.realpathSync(entry) === realBinDir;
+        return fs.realpathSync(entry) === realBinDir;
       } catch {
         return false;
       }
-    });
-    if (onPath) return { npm, prefix };
+    })) return { npm, prefix };
   } catch {
     // Missing or unfamiliar npm shims must not trigger an uninstall.
   }
@@ -90,31 +78,39 @@ module.exports = async function setup(args) {
   }
   if (args.length) throw new Error('usage: npx @stripe/cli setup');
 
-  const { shell, command, args: installArgs } = installerFor(process.platform, process.env);
-  console.log(`Detected ${process.platform} (shell: ${shell}).`);
+  const { platform, env } = process;
+  const windows = platform === 'win32';
+  if (!windows && platform !== 'darwin' && platform !== 'linux') {
+    throw new Error(`setup is not supported on ${platform}. See https://docs.stripe.com/stripe-cli`);
+  }
+  const shell = windows ? 'PowerShell' : path.basename(env.SHELL || '') || 'unknown';
+  const file = windows ? 'install.ps1' : 'install.sh';
+  console.log(`Detected ${platform} (shell: ${shell}).`);
   console.log('The bundled installer installs Stripe CLI, configures PATH, and enables automatic updates by default.');
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error('setup needs an interactive terminal to ask for permission. See https://docs.stripe.com/stripe-cli');
   }
-  if (!await confirm(`Run the bundled ${path.basename(installArgs[installArgs.length - 1])} installer?`)) {
+  if (!await confirm(`Run the bundled ${file} installer?`)) {
     console.log('Installation cancelled.');
     return 0;
   }
 
+  const script = path.join(__dirname, file);
+  const command = windows ? powerShell(env) : '/bin/sh';
+  const installArgs = windows ? ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', script] : [script];
   const result = spawnSync(command, installArgs, { stdio: 'inherit' });
   if (result.error) throw new Error(`could not launch the installer: ${result.error.message}`);
   if (result.status !== 0) return result.status ?? 1;
 
   const globalInstall = globalNpmInstall();
-  if (globalInstall && await confirm('A global npm installation of @stripe/cli is on PATH. Remove it to avoid competing binaries?')) {
-    const { npm, prefix } = globalInstall;
-    const uninstall = spawnSync(process.execPath, [npm, 'uninstall', '--global', '--prefix', prefix, '--ignore-scripts', '@stripe/cli'], {
-      stdio: 'inherit',
-    });
-    if (uninstall.status !== 0) {
-      console.warn('Stripe CLI is installed, but npm cleanup failed. Retry with npm uninstall --global @stripe/cli.');
-      return uninstall.status ?? 1;
-    }
+  if (!globalInstall || !await confirm('A global npm installation of @stripe/cli is on PATH. Remove it to avoid competing binaries?')) return 0;
+
+  const { npm, prefix } = globalInstall;
+  const uninstall = spawnSync(process.execPath, [npm, 'uninstall', '--global', '--prefix', prefix, '--ignore-scripts', '@stripe/cli'], {
+    stdio: 'inherit',
+  });
+  if (uninstall.status !== 0) {
+    console.warn('Stripe CLI is installed, but npm cleanup failed. Retry with npm uninstall --global @stripe/cli.');
   }
-  return 0;
+  return uninstall.status ?? 1;
 };

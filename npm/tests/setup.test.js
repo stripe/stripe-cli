@@ -11,7 +11,7 @@ const wrapper = path.resolve(__dirname, '../wrapper');
 const source = fs.readFileSync(path.join(wrapper, 'scripts/setup.js'), 'utf8');
 
 async function runSetup({ platform = 'linux', answers = ['y'], installStatus = 0,
-  uninstallStatus = 0, globalShim = false, onPath = true, interactive = true } = {}) {
+  uninstallStatus = 0, globalShim = false, onPath = true } = {}) {
   const paths = platform === 'win32' ? path.win32 : path.posix;
   const prefix = platform === 'win32' ? 'C:\\test prefix' : '/test prefix';
   const binDir = platform === 'win32' ? prefix : paths.join(prefix, 'bin');
@@ -37,7 +37,7 @@ async function runSetup({ platform = 'linux', answers = ['y'], installStatus = 0
     process: {
       platform, execPath: node,
       env: { SHELL: '/bin/fish', PATH: onPath ? binDir : '', SystemRoot: 'C:\\Windows', npm_execpath: npm },
-      stdin: { isTTY: interactive }, stdout: { isTTY: interactive },
+      stdin: { isTTY: true }, stdout: { isTTY: true },
     },
     require: name => ({
       'node:path': paths,
@@ -61,27 +61,24 @@ async function runSetup({ platform = 'linux', answers = ['y'], installStatus = 0
   return { status, calls, questions, scripts, node, npm, prefix };
 }
 
-test('setup help and noninteractive rejection do not require a native binary', () => {
+test('setup rejects piped consent even without a native binary', () => {
   const shim = path.join(wrapper, 'bin/shim.js');
-  const help = spawnSync(process.execPath, [shim, 'setup', '--help'], { encoding: 'utf8' });
-  assert.equal(help.status, 0);
-  assert.match(help.stdout, /Usage: npx @stripe\/cli setup/);
   const noTerminal = spawnSync(process.execPath, [shim, 'setup'], { encoding: 'utf8', input: 'yes\n' });
   assert.equal(noTerminal.status, 1);
   assert.match(noTerminal.stderr, /interactive terminal/);
 });
 
-for (const answers of [['n'], [''], []]) {
-  test(`declining setup (${JSON.stringify(answers)}) never starts a child process`, async () => {
+test('an explicit no, the default, and EOF all decline setup without starting a child process', async () => {
+  for (const answers of [['n'], [''], []]) {
     const result = await runSetup({ answers });
     assert.equal(result.status, 0);
     assert.deepEqual(result.calls, []);
     assert.equal(result.questions.length, 1);
-  });
-}
+  }
+});
 
-for (const platform of ['linux', 'darwin', 'win32']) {
-  test(`${platform}: runs the local installer before offering to remove the global npm shim`, async () => {
+test('setup runs the platform installer before offering to remove the global npm shim', async () => {
+  for (const platform of ['linux', 'darwin', 'win32']) {
     const result = await runSetup({ platform, answers: ['yes', 'y'], globalShim: true });
     const install = platform === 'win32'
       ? ['C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', `${result.scripts}\\install.ps1`]
@@ -93,8 +90,8 @@ for (const platform of ['linux', 'darwin', 'win32']) {
     ]);
     assert.equal(result.questions.length, 2);
     assert.equal(result.status, 0);
-  });
-}
+  }
+});
 
 test('a failed installer never checks for or uninstalls the npm shim', async () => {
   const result = await runSetup({ installStatus: 7, globalShim: true });

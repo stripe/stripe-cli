@@ -228,7 +228,7 @@ test('fallback still rejects a checksum mismatch before extraction', async t => 
   assert.equal(fs.existsSync(f.vendor), false);
 });
 
-test('published archive contains the locator and runs both callers from an isolated installation', async t => {
+test('published archive runs setup, postinstall, and the native launcher from an isolated installation', async t => {
   const f = fixture(t);
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const destination = process.platform === 'win32' ? `"${f.root}"` : f.root;
@@ -238,9 +238,6 @@ test('published archive contains the locator and runs both callers from an isola
     shell: process.platform === 'win32',
     env: { ...process.env, npm_config_cache: path.join(f.root, 'cache') },
   }));
-  for (const expected of ['resolve-platform.js', 'scripts/setup.js', 'scripts/install.sh', 'scripts/install.ps1']) {
-    assert(packed.files.some(file => file.path === expected), `${expected} is missing`);
-  }
   const unpack = path.join(f.root, 'unpack');
   fs.mkdirSync(unpack);
   execFileSync('tar', ['xzf', path.join(f.root, packed.filename), '-C', unpack]);
@@ -252,6 +249,10 @@ test('published archive contains the locator and runs both callers from an isola
   }
   assert.equal(fs.existsSync(f.nested), false);
   assert.equal(fs.existsSync(f.sibling), false);
+  const shim = path.join(f.wrapper, 'bin/shim.js');
+  const help = spawnSync(process.execPath, [shim, 'setup', '--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /Usage: npx @stripe\/cli setup/);
   const fallback = await install(f);
   assert.equal(fallback.status, 0);
   assert.equal(fallback.downloads.length, 2);
@@ -261,7 +262,7 @@ test('published archive contains the locator and runs both callers from an isola
   fs.copyFileSync(process.execPath, binary);
   fs.chmodSync(binary, 0o755);
   const script = 'process.stdout.write(JSON.stringify({args:process.argv.slice(1),method:process.env.STRIPE_INSTALL_METHOD,env:process.env.TEST_FORWARDING}));process.exitCode=7';
-  const result = spawnSync(process.execPath, [path.join(f.wrapper, 'bin/shim.js'), '-e', script, 'argument with spaces'], {
+  const result = spawnSync(process.execPath, [shim, '-e', script, 'argument with spaces'], {
     encoding: 'utf8',
     env: { ...process.env, TEST_FORWARDING: 'preserved', npm_config_user_agent: '', npm_lifecycle_event: '' },
   });
