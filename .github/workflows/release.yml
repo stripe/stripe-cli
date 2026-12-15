@@ -20,11 +20,15 @@ on:
         description: Exact version to release instead, e.g. v1.56.0 (optional)
         type: string
         required: false
+      dry_run:
+        description: Only validate Artifactory OIDC authentication and connectivity
+        type: boolean
+        default: false
 
 # The run page and the Actions list show this title. It can only use the inputs,
 # so a bump shows as e.g. "(patch)"; the prepare job's summary on the run page
 # and the Slack message give the exact version.
-run-name: Release ${{ inputs.version || format('({0})', inputs.bump) }} requested by @${{ github.actor }}
+run-name: Release ${{ inputs.dry_run && '(Artifactory OIDC dry run)' || inputs.version || format('({0})', inputs.bump) }} requested by @${{ github.actor }}
 
 # Two releases started at once could choose the same version.
 concurrency:
@@ -33,7 +37,7 @@ concurrency:
 
 # No workflow-wide permissions: each job below opts in to only what it needs.
 # `contents: write` is limited to the three GoReleaser jobs that publish the
-# release, and `id-token: write` to the single job that publishes to npm.
+# release, and `id-token: write` to the Linux, npm, and OIDC validation jobs.
 #
 # Every job that publishes uses the `release` environment and has the same
 # `needs`, so they all start waiting for approval at the same moment and a
@@ -41,13 +45,44 @@ concurrency:
 permissions: {}
 
 jobs:
+  validate-artifactory-oidc:
+    if: inputs.dry_run && github.ref == 'refs/heads/master'
+    environment: release
+    runs-on: ubuntu-22.04
+    permissions:
+      id-token: write # required for OIDC to Artifactory
+    steps:
+      - name: Authenticate to Artifactory
+        id: jfrog
+        uses: jfrog/setup-jfrog-cli@6675b0cafba62cbd35fa7ea400b8add57b450719 # v5.3.7
+        env:
+          JF_URL: https://stripe.jfrog.io
+        with:
+          oidc-provider-name: github-actions-stripe-cli
+          oidc-audience: https://stripe.jfrog.io
+          disable-auto-build-publish: true
+          disable-auto-evidence-collection: true
+          disable-job-summary: true
+      - name: Validate token output and connectivity
+        env:
+          JFROG_TOKEN: ${{ steps.jfrog.outputs.oidc-token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$JFROG_TOKEN" ]; then
+            echo "::error::JFrog OIDC token output is empty"
+            exit 1
+          fi
+          jf rt ping
+          echo "Artifactory OIDC dry run passed: token exchange, nonempty token output, and connectivity verified. This does not verify publish authorization." >> "$GITHUB_STEP_SUMMARY"
+
   # Works out what is being released, once, for every other job to use, checks
   # it is safe to release, and summarizes it on the run page for approvers. If
   # any check fails, nothing waits for approval and nothing is published.
   prepare:
     # Refuse runs started on a branch, whose copy of this workflow could have
     # been changed. The `release` environment also only deploys from master.
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && !inputs.dry_run
     runs-on: ubuntu-latest
     permissions:
       actions: read # checks the Test workflow passed on the commit being released
@@ -192,6 +227,7 @@ jobs:
           channel: ${{ vars.SLACK_STRIPE_CLI_RELEASES_CHANNEL_ID }}
 
   canary-tests:
+    if: ${{ !inputs.dry_run }}
     uses: ./.github/workflows/canary-test.yml
     permissions:
       contents: read
@@ -314,6 +350,7 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: write # GoReleaser publishes the GitHub release
+      id-token: write # required for OIDC to Artifactory
     env:
       # https://goreleaser.com/customization/docker_manifest/
       DOCKER_CLI_EXPERIMENTAL: "enabled"
@@ -324,6 +361,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Authenticate to Artifactory
+        id: jfrog
+        uses: jfrog/setup-jfrog-cli@6675b0cafba62cbd35fa7ea400b8add57b450719 # v5.3.7
+        env:
+          JF_URL: https://stripe.jfrog.io
+        with:
+          oidc-provider-name: github-actions-stripe-cli
+          oidc-audience: https://stripe.jfrog.io
+          # Only authenticate; GoReleaser handles publication.
+          disable-auto-build-publish: true
+          disable-auto-evidence-collection: true
+          disable-job-summary: true
       -
         name: Docker Login
         env:
@@ -374,7 +423,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STRIPE_CLI_RELEASE_SIGNING_KEY: ${{ secrets.STRIPE_CLI_RELEASE_SIGNING_KEY }}
-          ARTIFACTORY_SECRET: ${{ secrets.ARTIFACTORY_SECRET }}
+          ARTIFACTORY_SECRET: ${{ steps.jfrog.outputs.oidc-token }}
 
   build-windows:
     needs: [prepare, canary-tests]
@@ -586,7 +635,7 @@ jobs:
   report-status:
     # notify-approval-needed is only here so this runs after it.
     needs: [prepare, canary-tests, notify-approval-needed, build-mac, build-linux, build-windows, publish-npm]
-    if: always() && needs.prepare.outputs.ts != ''
+    if: always() && !inputs.dry_run && needs.prepare.outputs.ts != ''
     runs-on: ubuntu-latest
     permissions:
       actions: read # reads who approved or rejected the release
