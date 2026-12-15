@@ -1,10 +1,5 @@
 #!/usr/bin/env node
 'use strict';
-const { spawnSync } = require('child_process');
-const path = require('path');
-const fs = require('fs');
-const resolvePlatform = require('../resolve-platform');
-
 const args = process.argv.slice(2);
 if (args[0] === 'setup') {
   require('../scripts/setup')(args.slice(1)).then(status => {
@@ -16,6 +11,10 @@ if (args[0] === 'setup') {
   return;
 }
 
+const { spawnSync } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+const resolvePlatform = require('../resolve-platform');
 const PLATFORMS = require('../platforms.json');
 
 const key = `${process.platform}-${process.arch}`;

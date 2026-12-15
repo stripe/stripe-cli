@@ -243,10 +243,7 @@ test('published archive runs setup, postinstall, and the native launcher from an
   execFileSync('tar', ['xzf', path.join(f.root, packed.filename), '-C', unpack]);
   fs.rmSync(f.wrapper, { recursive: true });
   fs.renameSync(path.join(unpack, 'package'), f.wrapper);
-  for (const script of ['install.sh', 'install.ps1']) {
-    assert.deepEqual(fs.readFileSync(path.join(f.wrapper, 'scripts', script)),
-      fs.readFileSync(path.resolve(__dirname, '../../scripts', script)));
-  }
+  assert(!packed.files.some(file => /(?:^|\/)install\.(sh|ps1)$/.test(file.path)));
   assert.equal(fs.existsSync(f.nested), false);
   assert.equal(fs.existsSync(f.sibling), false);
   const shim = path.join(f.wrapper, 'bin/shim.js');
