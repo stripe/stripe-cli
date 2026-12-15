@@ -41,17 +41,17 @@ function globalNpmPrefix(windows) {
       const bin = fs.realpathSync(entry);
       if (!windows && path.basename(bin) !== 'bin') continue;
       const prefix = windows ? bin : path.dirname(bin);
-      const modules = windows ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules');
-      const pkg = path.join(modules, '@stripe', 'cli');
+      const pkg = path.join(prefix, windows ? '' : 'lib', 'node_modules', '@stripe', 'cli');
       const shim = path.join(pkg, 'bin', 'shim.js');
-      const command = path.join(bin, windows ? 'stripe.cmd' : 'stripe');
-      if (!fs.statSync(shim).isFile()) continue;
       if (windows) {
-        if (!fs.readFileSync(command, 'utf8').includes('"%dp0%\\node_modules\\@stripe\\cli\\bin\\shim.js"')) continue;
+        const command = fs.readFileSync(path.join(bin, 'stripe.cmd'), 'utf8');
+        if (!command.includes(`"%dp0%\\${path.relative(prefix, shim)}"`)) continue;
       } else {
+        const command = path.join(bin, 'stripe');
         fs.accessSync(command, fs.constants.X_OK);
         if (fs.realpathSync(command) !== fs.realpathSync(shim)) continue;
       }
+      if (!fs.statSync(shim).isFile()) continue;
       if (JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')).name === '@stripe/cli') return prefix;
     } catch {
       // Ignore missing PATH entries, unrelated executables, and unreadable packages.
@@ -59,15 +59,15 @@ function globalNpmPrefix(windows) {
   }
 }
 
-async function downloadInstaller(file) {
-  const options = { redirect: 'manual', signal: AbortSignal.timeout(30000) };
-  let response = await fetch(`https://cli.stripe.com/${file}`, options);
+async function downloadInstaller(url, file) {
+  const signal = AbortSignal.timeout(30000);
+  let response = await fetch(url, { redirect: 'manual', signal });
   if (response.status >= 300 && response.status < 400) {
     // The public installer URLs redirect to the corresponding source in this repository.
     const source = `https://raw.githubusercontent.com/stripe/stripe-cli/master/scripts/${file}`;
     await response.body?.cancel();
     if (response.headers.get('location') !== source) throw new Error('unexpected installer redirect');
-    response = await fetch(source, options);
+    response = await fetch(source, { redirect: 'error', signal });
   }
   if (!response.ok) throw new Error(`installer download failed (HTTP ${response.status})`);
   const script = Buffer.from(await response.arrayBuffer());
@@ -84,10 +84,10 @@ module.exports = async function setup(args) {
   if (args.length) throw new Error(usage);
 
   const { platform, env } = process;
-  const windows = platform === 'win32';
-  if (!windows && platform !== 'darwin' && platform !== 'linux') {
+  if (!['win32', 'darwin', 'linux'].includes(platform)) {
     throw new Error(`setup is not supported on ${platform}. See https://docs.stripe.com/stripe-cli`);
   }
+  const windows = platform === 'win32';
   const gitBash = windows && /^(MINGW|MSYS|UCRT|CLANG)/i.test(env.MSYSTEM || '');
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     const hint = gitBash ? ' Try running setup in Windows Terminal or Command Prompt.' : '';
@@ -96,15 +96,16 @@ module.exports = async function setup(args) {
 
   // Git Bash still needs the Windows installer: install.sh only supports macOS and Linux.
   const file = windows ? 'install.ps1' : 'install.sh';
+  const url = `https://cli.stripe.com/${file}`;
   if (gitBash) console.log('Git Bash detected. Setup will use PowerShell to install the Windows CLI.');
   console.log('This installer configures PATH and enables automatic updates by default.');
-  if (!await confirm(`Download and run https://cli.stripe.com/${file}?`)) {
+  if (!await confirm(`Download and run ${url}?`)) {
     console.log('Installation cancelled.');
     return 0;
   }
 
   const command = windows ? powerShell() : '/bin/sh';
-  const contents = await downloadInstaller(file);
+  const contents = await downloadInstaller(url, file);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stripe-setup-'));
   try {
     const script = path.join(dir, file);

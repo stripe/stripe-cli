@@ -66,18 +66,16 @@ async function runSetup({ platform = 'linux', answers = ['y'], installStatus = 0
       }) },
       'node:child_process': { spawnSync(command, args) {
         calls.push([command, ...args]);
-
         return { status: args[1] === 'uninstall' ? uninstallStatus : installStatus };
       } },
     })[name],
   });
-  let status, error;
+  const result = { calls, questions, downloads, writes, removed, temp, node, npm, prefix };
   try {
-    status = await module.exports([]);
-  } catch (err) {
-    error = err;
+    return { ...result, status: await module.exports([]) };
+  } catch (error) {
+    return { ...result, error };
   }
-  return { status, error, calls, questions, downloads, writes, removed, temp, node, npm, prefix };
 }
 
 test('setup rejects piped consent even without a native binary', () => {
@@ -137,21 +135,22 @@ test('a failed installer never offers npm cleanup and removes the temporary scri
   assert.deepEqual(result.removed, [result.temp]);
 });
 
-test('a global shim not on PATH or owned by another install is left alone', async () => {
-  for (const options of [{ onPath: false, globalShim: true }, { onPath: true, globalShim: false }]) {
+test('npm cleanup only runs for a verified global shim on PATH with consent', async () => {
+  for (const [options, prompts] of [
+    [{ onPath: false, globalShim: true }, 1],
+    [{ globalShim: false }, 1],
+    [{ globalShim: true, answers: ['y', 'n'] }, 2],
+  ]) {
     const result = await runSetup(options);
     assert.equal(result.status, 0);
-    assert.equal(result.questions.length, 1);
+    assert.equal(result.questions.length, prompts);
     assert.equal(result.calls.length, 1);
   }
 });
 
-test('declining npm cleanup keeps the existing shim, and cleanup failures surface', async () => {
-  const declined = await runSetup({ globalShim: true, answers: ['y', 'n'] });
-  assert.equal(declined.status, 0);
-  assert.equal(declined.calls.length, 1);
-  const failed = await runSetup({ globalShim: true, answers: ['y', 'y'], uninstallStatus: 3 });
-  assert.equal(failed.status, 3);
+test('npm cleanup failures surface', async () => {
+  const result = await runSetup({ globalShim: true, answers: ['y', 'y'], uninstallStatus: 3 });
+  assert.equal(result.status, 3);
 });
 
 for (const shell of ['', '/bin/fish']) {

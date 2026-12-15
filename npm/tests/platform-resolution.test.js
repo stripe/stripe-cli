@@ -50,8 +50,7 @@ function packageAt(directory, metadata = {}, binary = true) {
 function runScript(wrapper, relative, overrides, processOverrides = {}) {
   const file = path.join(wrapper, relative);
   const localRequire = createRequire(file);
-  const script = fs.readFileSync(file, 'utf8').replace(/^#!.*\n/, '');
-  vm.runInNewContext(`(function () {\n${script}\n})();`, {
+  const parsingContext = vm.createContext({
     __dirname: path.dirname(file),
     require: name => Object.hasOwn(overrides, name) ? overrides[name] : localRequire(name),
     process: {
@@ -63,7 +62,8 @@ function runScript(wrapper, relative, overrides, processOverrides = {}) {
       ...processOverrides,
     },
     console: { log() {}, warn() {}, error() {} },
-  }, { filename: file });
+  });
+  vm.compileFunction(fs.readFileSync(file, 'utf8'), [], { filename: file, parsingContext })();
 }
 
 function launch(f, env = {}) {
@@ -232,7 +232,7 @@ test('published archive runs setup, postinstall, and the native launcher from an
   const f = fixture(t);
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const destination = process.platform === 'win32' ? `"${f.root}"` : f.root;
-  const [packed] = JSON.parse(execFileSync(npm, ['pack', '--json', '--pack-destination', destination], {
+  const [packed] = JSON.parse(execFileSync(npm, ['pack', '--json', '--ignore-scripts', '--pack-destination', destination], {
     cwd: source,
     encoding: 'utf8',
     shell: process.platform === 'win32',
