@@ -772,6 +772,10 @@ var V1AccountsCreate = resource.OperationSpec{
 			Type:             "boolean",
 			ShortDescription: "Passing true requests the capability for the account, if it is not already requested",
 		},
+		"capabilities.vipps_payments.requested": {
+			Type:             "boolean",
+			ShortDescription: "Passing true requests the capability for the account, if it is not already requested",
+		},
 		"capabilities.wero_payments.requested": {
 			Type:             "boolean",
 			ShortDescription: "Passing true requests the capability for the account, if it is not already requested",
@@ -1154,6 +1158,14 @@ var V1AccountsCreate = resource.OperationSpec{
 		"documents.proof_of_business_presence.files": {
 			Type:             "array",
 			ShortDescription: "One or more document ids returned by a [file upload](https://docs.stripe.com/api#create_file) with a `purpose` value of `account_requirement`",
+		},
+		"documents.proof_of_registration.files": {
+			Type:             "array",
+			ShortDescription: "One or more document ids returned by a [file upload](https://docs.stripe.com/api#create_file) with a `purpose` value of `account_requirement`",
+		},
+		"documents.proof_of_registration.signer.person": {
+			Type:             "string",
+			ShortDescription: "The token of the person signing the document, if applicable",
 		},
 		"documents.proof_of_ultimate_beneficial_ownership.files": {
 			Type:             "array",
@@ -2061,6 +2073,10 @@ var V1AccountsUpdate = resource.OperationSpec{
 			ShortDescription: "Passing true requests the capability for the account, if it is not already requested",
 		},
 		"capabilities.us_bank_transfer_payments.requested": {
+			Type:             "boolean",
+			ShortDescription: "Passing true requests the capability for the account, if it is not already requested",
+		},
+		"capabilities.vipps_payments.requested": {
 			Type:             "boolean",
 			ShortDescription: "Passing true requests the capability for the account, if it is not already requested",
 		},
@@ -3935,6 +3951,10 @@ var V1BillingPortalConfigurationsCreate = resource.OperationSpec{
 			ShortDescription: "The default URL to redirect customers to when they click on the portal's link to return to your website",
 			MostCommon:       true,
 		},
+		"features.browser_binding.enabled": {
+			Type:             "boolean",
+			ShortDescription: "Whether the feature is enabled",
+		},
 		"features.customer_update.allowed_updates": {
 			Type:             "array",
 			ShortDescription: "The types of customer updates that are supported",
@@ -4106,6 +4126,10 @@ var V1BillingPortalConfigurationsUpdate = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "The default URL to redirect customers to when they click on the portal's link to return to your website",
 			MostCommon:       true,
+		},
+		"features.browser_binding.enabled": {
+			Type:             "boolean",
+			ShortDescription: "Whether the feature is enabled",
 		},
 		"features.customer_update.allowed_updates": {
 			Type:             "array",
@@ -5123,6 +5147,7 @@ var V1CheckoutSessionsCreate = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "The IETF language tag of the locale Checkout is displayed in",
 			Enum: []resource.EnumSpec{
+				{Value: "ar"},
 				{Value: "auto"},
 				{Value: "bg"},
 				{Value: "cs"},
@@ -5138,6 +5163,7 @@ var V1CheckoutSessionsCreate = resource.OperationSpec{
 				{Value: "fil"},
 				{Value: "fr"},
 				{Value: "fr-CA"},
+				{Value: "he"},
 				{Value: "hi-IN"},
 				{Value: "hr"},
 				{Value: "hu"},
@@ -5484,7 +5510,8 @@ var V1CheckoutSessionsCreate = resource.OperationSpec{
 			Format:           "unix-time",
 		},
 		"payment_method_options.blik.setup_future_usage": {
-			Type: "string",
+			Type:             "string",
+			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
 			Enum: []resource.EnumSpec{
 				{Value: "none"},
 				{Value: "off_session"},
@@ -6577,7 +6604,7 @@ var V1ClimateOrdersCreate = resource.OperationSpec{
 	Params: map[string]*resource.ParamSpec{
 		"amount": {
 			Type:             "integer",
-			ShortDescription: "Requested amount of carbon removal units",
+			ShortDescription: "Requested amount of carbon removal to purchase, in the order currency's smallest unit (for example, 1000 for 10.00 USD), including fees",
 			MostCommon:       true,
 		},
 		"beneficiary.public_name": {
@@ -7061,7 +7088,9 @@ var V1ConfirmationTokensTestHelpersCreate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
+				{Value: "vipps"},
 				{Value: "wechat_pay"},
+				{Value: "wero"},
 				{Value: "zip"},
 			},
 		},
@@ -7113,6 +7142,10 @@ var V1ConfirmationTokensTestHelpersCreate = resource.OperationSpec{
 		"payment_method_data.us_bank_account.routing_number": {
 			Type:             "string",
 			ShortDescription: "Routing number of the bank account",
+		},
+		"payment_method_data.us_bank_account.token": {
+			Type:             "string",
+			ShortDescription: "The ID of a bank account [Token](/api/tokens/object) to use as a payment method",
 		},
 		"payment_method_options.card.installments.plan.count": {
 			Type:             "integer",
@@ -7753,7 +7786,7 @@ var V1CustomerSessionsCreate = resource.OperationSpec{
 		},
 		"components.mobile_payment_element.features.payment_method_save_allow_redisplay_override": {
 			Type:             "string",
-			ShortDescription: "Allows overriding the value of allow_override when saving a new payment method when payment_method_save is set to disabled",
+			ShortDescription: "Allows overriding the value of [`allow_redisplay`](https://docs.stripe.com/api/payment_methods/object#payment_method_object-allow_redisplay) when saving a new payment method when payment_method_save is set to disabled",
 			Enum: []resource.EnumSpec{
 				{Value: "always"},
 				{Value: "limited"},
@@ -8210,7 +8243,9 @@ var V1CustomersListPaymentMethods = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
+				{Value: "vipps"},
 				{Value: "wechat_pay"},
+				{Value: "wero"},
 				{Value: "zip"},
 			},
 		},
@@ -8800,7 +8835,7 @@ var V1EntitlementsFeaturesUpdate = resource.OperationSpec{
 	Params: map[string]*resource.ParamSpec{
 		"active": {
 			Type:             "boolean",
-			ShortDescription: "Inactive features cannot be attached to new products and will not be returned from the features list endpoint",
+			ShortDescription: "Inactive features cannot be attached to new products",
 		},
 		"name": {
 			Type:             "string",
@@ -10959,7 +10994,7 @@ var V1InvoicesCreatePreview = resource.OperationSpec{
 		},
 		"subscription_details.billing_cycle_anchor.timestamp": {
 			Type:             "integer",
-			ShortDescription: "A timestamp to use as the subscription's billing cycle anchor",
+			ShortDescription: "A Unix timestamp to use as the subscription's billing cycle anchor in the preview",
 			Format:           "unix-time",
 		},
 		"subscription_details.billing_cycle_anchor.type": {
@@ -12055,7 +12090,7 @@ var V1IssuingAuthorizationsTestHelpersCreate = resource.OperationSpec{
 		},
 		"is_amount_controllable": {
 			Type:             "boolean",
-			ShortDescription: "If set `true`, you may provide [amount](https://docs.stripe.com/api/issuing/authorizations/approve#approve_issuing_authorization-amount) to control how much to hold for the authorization",
+			ShortDescription: "If set `true`, you may provide [amount](https://docs.stripe.com/api/issuing/authorizations/approve#approve_issuing_authorization-amount) to approve a lower amount than requested",
 		},
 		"merchant_amount": {
 			Type:             "integer",
@@ -12659,7 +12694,7 @@ var V1IssuingAuthorizationsTestHelpersIncrement = resource.OperationSpec{
 		},
 		"is_amount_controllable": {
 			Type:             "boolean",
-			ShortDescription: "If set `true`, you may provide [amount](https://docs.stripe.com/api/issuing/authorizations/approve#approve_issuing_authorization-amount) to control how much to hold for the authorization",
+			ShortDescription: "If set `true`, you may provide [amount](https://docs.stripe.com/api/issuing/authorizations/approve#approve_issuing_authorization-amount) to approve a lower amount than requested",
 			MostCommon:       true,
 		},
 	},
@@ -15981,7 +16016,9 @@ var V1PaymentIntentsConfirm = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
+				{Value: "vipps"},
 				{Value: "wechat_pay"},
+				{Value: "wero"},
 				{Value: "zip"},
 			},
 		},
@@ -16033,6 +16070,10 @@ var V1PaymentIntentsConfirm = resource.OperationSpec{
 		"payment_method_data.us_bank_account.routing_number": {
 			Type:             "string",
 			ShortDescription: "Routing number of the bank account",
+		},
+		"payment_method_data.us_bank_account.token": {
+			Type:             "string",
+			ShortDescription: "The ID of a bank account [Token](/api/tokens/object) to use as a payment method",
 		},
 		"payment_method_options.acss_debit.mandate_options.custom_mandate_url": {
 			Type:             "string",
@@ -17349,6 +17390,20 @@ var V1PaymentIntentsConfirm = resource.OperationSpec{
 				{Value: "microdeposits"},
 			},
 		},
+		"payment_method_options.vipps.capture_method": {
+			Type:             "string",
+			ShortDescription: "Controls when the funds are captured from the customer's account",
+			Enum: []resource.EnumSpec{
+				{Value: "manual"},
+			},
+		},
+		"payment_method_options.vipps.setup_future_usage": {
+			Type:             "string",
+			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
+			Enum: []resource.EnumSpec{
+				{Value: "none"},
+			},
+		},
 		"payment_method_options.wechat_pay.app_id": {
 			Type:             "string",
 			ShortDescription: "The app ID registered with WeChat Pay",
@@ -17369,12 +17424,23 @@ var V1PaymentIntentsConfirm = resource.OperationSpec{
 				{Value: "none"},
 			},
 		},
+		"payment_method_options.wero.setup_future_usage": {
+			Type:             "string",
+			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
+			Enum: []resource.EnumSpec{
+				{Value: "none"},
+			},
+		},
 		"payment_method_options.zip.setup_future_usage": {
 			Type:             "string",
 			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
 			Enum: []resource.EnumSpec{
 				{Value: "none"},
 			},
+		},
+		"radar_options.is_free_trial": {
+			Type:             "boolean",
+			ShortDescription: "Whether this transaction starts a free trial",
 		},
 		"radar_options.referrer": {
 			Type:             "string",
@@ -17971,7 +18037,9 @@ var V1PaymentIntentsCreate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
+				{Value: "vipps"},
 				{Value: "wechat_pay"},
+				{Value: "wero"},
 				{Value: "zip"},
 			},
 		},
@@ -18023,6 +18091,10 @@ var V1PaymentIntentsCreate = resource.OperationSpec{
 		"payment_method_data.us_bank_account.routing_number": {
 			Type:             "string",
 			ShortDescription: "Routing number of the bank account",
+		},
+		"payment_method_data.us_bank_account.token": {
+			Type:             "string",
+			ShortDescription: "The ID of a bank account [Token](/api/tokens/object) to use as a payment method",
 		},
 		"payment_method_options.acss_debit.mandate_options.custom_mandate_url": {
 			Type:             "string",
@@ -19339,6 +19411,20 @@ var V1PaymentIntentsCreate = resource.OperationSpec{
 				{Value: "microdeposits"},
 			},
 		},
+		"payment_method_options.vipps.capture_method": {
+			Type:             "string",
+			ShortDescription: "Controls when the funds are captured from the customer's account",
+			Enum: []resource.EnumSpec{
+				{Value: "manual"},
+			},
+		},
+		"payment_method_options.vipps.setup_future_usage": {
+			Type:             "string",
+			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
+			Enum: []resource.EnumSpec{
+				{Value: "none"},
+			},
+		},
 		"payment_method_options.wechat_pay.app_id": {
 			Type:             "string",
 			ShortDescription: "The app ID registered with WeChat Pay",
@@ -19359,12 +19445,23 @@ var V1PaymentIntentsCreate = resource.OperationSpec{
 				{Value: "none"},
 			},
 		},
+		"payment_method_options.wero.setup_future_usage": {
+			Type:             "string",
+			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
+			Enum: []resource.EnumSpec{
+				{Value: "none"},
+			},
+		},
 		"payment_method_options.zip.setup_future_usage": {
 			Type:             "string",
 			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
 			Enum: []resource.EnumSpec{
 				{Value: "none"},
 			},
+		},
+		"radar_options.is_free_trial": {
+			Type:             "boolean",
+			ShortDescription: "Whether this transaction starts a free trial",
 		},
 		"radar_options.referrer": {
 			Type:             "string",
@@ -20050,7 +20147,9 @@ var V1PaymentIntentsUpdate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
+				{Value: "vipps"},
 				{Value: "wechat_pay"},
+				{Value: "wero"},
 				{Value: "zip"},
 			},
 		},
@@ -20102,6 +20201,10 @@ var V1PaymentIntentsUpdate = resource.OperationSpec{
 		"payment_method_data.us_bank_account.routing_number": {
 			Type:             "string",
 			ShortDescription: "Routing number of the bank account",
+		},
+		"payment_method_data.us_bank_account.token": {
+			Type:             "string",
+			ShortDescription: "The ID of a bank account [Token](/api/tokens/object) to use as a payment method",
 		},
 		"payment_method_options.acss_debit.mandate_options.custom_mandate_url": {
 			Type:             "string",
@@ -21418,6 +21521,20 @@ var V1PaymentIntentsUpdate = resource.OperationSpec{
 				{Value: "microdeposits"},
 			},
 		},
+		"payment_method_options.vipps.capture_method": {
+			Type:             "string",
+			ShortDescription: "Controls when the funds are captured from the customer's account",
+			Enum: []resource.EnumSpec{
+				{Value: "manual"},
+			},
+		},
+		"payment_method_options.vipps.setup_future_usage": {
+			Type:             "string",
+			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
+			Enum: []resource.EnumSpec{
+				{Value: "none"},
+			},
+		},
 		"payment_method_options.wechat_pay.app_id": {
 			Type:             "string",
 			ShortDescription: "The app ID registered with WeChat Pay",
@@ -21432,6 +21549,13 @@ var V1PaymentIntentsUpdate = resource.OperationSpec{
 			},
 		},
 		"payment_method_options.wechat_pay.setup_future_usage": {
+			Type:             "string",
+			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
+			Enum: []resource.EnumSpec{
+				{Value: "none"},
+			},
+		},
+		"payment_method_options.wero.setup_future_usage": {
 			Type:             "string",
 			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
 			Enum: []resource.EnumSpec{
@@ -22794,7 +22918,25 @@ var V1PaymentMethodConfigurationsCreate = resource.OperationSpec{
 				{Value: "on"},
 			},
 		},
+		"vipps.display_preference.preference": {
+			Type:             "string",
+			ShortDescription: "The account's preference for whether or not to display this payment method",
+			Enum: []resource.EnumSpec{
+				{Value: "none"},
+				{Value: "off"},
+				{Value: "on"},
+			},
+		},
 		"wechat_pay.display_preference.preference": {
+			Type:             "string",
+			ShortDescription: "The account's preference for whether or not to display this payment method",
+			Enum: []resource.EnumSpec{
+				{Value: "none"},
+				{Value: "off"},
+				{Value: "on"},
+			},
+		},
+		"wero.display_preference.preference": {
 			Type:             "string",
 			ShortDescription: "The account's preference for whether or not to display this payment method",
 			Enum: []resource.EnumSpec{
@@ -23404,7 +23546,25 @@ var V1PaymentMethodConfigurationsUpdate = resource.OperationSpec{
 				{Value: "on"},
 			},
 		},
+		"vipps.display_preference.preference": {
+			Type:             "string",
+			ShortDescription: "The account's preference for whether or not to display this payment method",
+			Enum: []resource.EnumSpec{
+				{Value: "none"},
+				{Value: "off"},
+				{Value: "on"},
+			},
+		},
 		"wechat_pay.display_preference.preference": {
+			Type:             "string",
+			ShortDescription: "The account's preference for whether or not to display this payment method",
+			Enum: []resource.EnumSpec{
+				{Value: "none"},
+				{Value: "off"},
+				{Value: "on"},
+			},
+		},
+		"wero.display_preference.preference": {
 			Type:             "string",
 			ShortDescription: "The account's preference for whether or not to display this payment method",
 			Enum: []resource.EnumSpec{
@@ -23906,7 +24066,9 @@ var V1PaymentMethodsCreate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
+				{Value: "vipps"},
 				{Value: "wechat_pay"},
+				{Value: "wero"},
 				{Value: "zip"},
 			},
 		},
@@ -23958,6 +24120,10 @@ var V1PaymentMethodsCreate = resource.OperationSpec{
 		"us_bank_account.routing_number": {
 			Type:             "string",
 			ShortDescription: "Routing number of the bank account",
+		},
+		"us_bank_account.token": {
+			Type:             "string",
+			ShortDescription: "The ID of a bank account [Token](/api/tokens/object) to use as a payment method",
 		},
 	},
 }
@@ -24061,7 +24227,9 @@ var V1PaymentMethodsList = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
+				{Value: "vipps"},
 				{Value: "wechat_pay"},
+				{Value: "wero"},
 				{Value: "zip"},
 			},
 		},
@@ -27116,6 +27284,11 @@ var V1RadarPaymentEvaluationsCreate = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "Payment statement descriptor",
 		},
+		"requested_signals": {
+			Type:             "array",
+			ShortDescription: "The signals to return in the Payment Evaluation response",
+			MostCommon:       true,
+		},
 	},
 }
 
@@ -28636,7 +28809,9 @@ var V1SetupIntentsConfirm = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
+				{Value: "vipps"},
 				{Value: "wechat_pay"},
+				{Value: "wero"},
 				{Value: "zip"},
 			},
 		},
@@ -28688,6 +28863,10 @@ var V1SetupIntentsConfirm = resource.OperationSpec{
 		"payment_method_data.us_bank_account.routing_number": {
 			Type:             "string",
 			ShortDescription: "Routing number of the bank account",
+		},
+		"payment_method_data.us_bank_account.token": {
+			Type:             "string",
+			ShortDescription: "The ID of a bank account [Token](/api/tokens/object) to use as a payment method",
 		},
 		"payment_method_options.acss_debit.currency": {
 			Type:             "string",
@@ -29172,6 +29351,10 @@ var V1SetupIntentsConfirm = resource.OperationSpec{
 				{Value: "instant"},
 				{Value: "microdeposits"},
 			},
+		},
+		"radar_options.is_free_trial": {
+			Type:             "boolean",
+			ShortDescription: "Whether this transaction starts a free trial",
 		},
 		"return_url": {
 			Type:             "string",
@@ -29623,7 +29806,9 @@ var V1SetupIntentsCreate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
+				{Value: "vipps"},
 				{Value: "wechat_pay"},
+				{Value: "wero"},
 				{Value: "zip"},
 			},
 		},
@@ -29675,6 +29860,10 @@ var V1SetupIntentsCreate = resource.OperationSpec{
 		"payment_method_data.us_bank_account.routing_number": {
 			Type:             "string",
 			ShortDescription: "Routing number of the bank account",
+		},
+		"payment_method_data.us_bank_account.token": {
+			Type:             "string",
+			ShortDescription: "The ID of a bank account [Token](/api/tokens/object) to use as a payment method",
 		},
 		"payment_method_options.acss_debit.currency": {
 			Type:             "string",
@@ -30159,6 +30348,10 @@ var V1SetupIntentsCreate = resource.OperationSpec{
 				{Value: "instant"},
 				{Value: "microdeposits"},
 			},
+		},
+		"radar_options.is_free_trial": {
+			Type:             "boolean",
+			ShortDescription: "Whether this transaction starts a free trial",
 		},
 		"return_url": {
 			Type:             "string",
@@ -30630,7 +30823,9 @@ var V1SetupIntentsUpdate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
+				{Value: "vipps"},
 				{Value: "wechat_pay"},
+				{Value: "wero"},
 				{Value: "zip"},
 			},
 		},
@@ -30682,6 +30877,10 @@ var V1SetupIntentsUpdate = resource.OperationSpec{
 		"payment_method_data.us_bank_account.routing_number": {
 			Type:             "string",
 			ShortDescription: "Routing number of the bank account",
+		},
+		"payment_method_data.us_bank_account.token": {
+			Type:             "string",
+			ShortDescription: "The ID of a bank account [Token](/api/tokens/object) to use as a payment method",
 		},
 		"payment_method_options.acss_debit.currency": {
 			Type:             "string",
@@ -32194,7 +32393,7 @@ var V1SubscriptionSchedulesList = resource.OperationSpec{
 	Params: map[string]*resource.ParamSpec{
 		"canceled_at": {
 			Type:             "integer",
-			ShortDescription: "Only return subscription schedules that were created canceled the given date interval",
+			ShortDescription: "Only return subscription schedules that were canceled during the given date interval",
 		},
 		"completed_at": {
 			Type:             "integer",
@@ -33675,7 +33874,7 @@ var V1TaxCalculationsCreate = resource.OperationSpec{
 		},
 		"shipping_cost.amount": {
 			Type:             "integer",
-			ShortDescription: "A positive integer in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units) representing the shipping charge",
+			ShortDescription: "A non-negative integer in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units) representing the shipping charge",
 		},
 		"shipping_cost.shipping_rate": {
 			Type:             "string",
@@ -33695,7 +33894,7 @@ var V1TaxCalculationsCreate = resource.OperationSpec{
 		},
 		"tax_date": {
 			Type:             "integer",
-			ShortDescription: "The calculation uses the tax rules and rates that are in effect at this timestamp",
+			ShortDescription: "The calculation uses the tax rules and rates that are in effect at this timestamp, expressed in seconds since the Unix epoch (January 1, 1970, at 00:00 UTC)",
 		},
 	},
 }
@@ -35794,11 +35993,11 @@ var V1TaxTransactionsCreateReversal = resource.OperationSpec{
 		},
 		"shipping_cost.amount": {
 			Type:             "integer",
-			ShortDescription: "The amount to reverse, in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units) in negative",
+			ShortDescription: "The amount to reverse, in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units), as a negative integer or zero",
 		},
 		"shipping_cost.amount_tax": {
 			Type:             "integer",
-			ShortDescription: "The amount of tax to reverse, in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units) in negative",
+			ShortDescription: "The amount of tax to reverse, in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units), as a negative integer or zero",
 		},
 	},
 }
@@ -36707,6 +36906,378 @@ var V1TerminalConnectionTokensCreate = resource.OperationSpec{
 	},
 }
 
+var V1TerminalDeployPlansActivate = resource.OperationSpec{
+	Name:   "activate",
+	Path:   "/v1/terminal/deploy_plans/{deploy_plan}/activate",
+	Method: "POST",
+}
+
+var V1TerminalDeployPlansAdvance = resource.OperationSpec{
+	Name:   "advance",
+	Path:   "/v1/terminal/deploy_plans/{deploy_plan}/advance",
+	Method: "POST",
+	Params: map[string]*resource.ParamSpec{
+		"target_rollout_percentage": {
+			Type:             "integer",
+			ShortDescription: "Rollout percentage to which the deploy plan should advance",
+			Required:         true,
+			MostCommon:       true,
+		},
+	},
+}
+
+var V1TerminalDeployPlansCreate = resource.OperationSpec{
+	Name:   "create",
+	Path:   "/v1/terminal/deploy_plans",
+	Method: "POST",
+	Params: map[string]*resource.ParamSpec{
+		"description": {
+			Type:             "string",
+			ShortDescription: "Detailed explanation about changes introduced in the deploy plan",
+			MostCommon:       true,
+		},
+		"device_asset_versions_to_install": {
+			Type:             "array",
+			ShortDescription: "A list of IDs of DeviceAssetVersion objects to install",
+			MostCommon:       true,
+		},
+		"device_assets_to_uninstall": {
+			Type:             "array",
+			ShortDescription: "A list of IDs of DeviceAsset objects to uninstall",
+			MostCommon:       true,
+		},
+		"device_deploy_group": {
+			Type:             "string",
+			ShortDescription: "The ID of DeviceDeployGroup to deploy asset versions to",
+			Required:         true,
+			MostCommon:       true,
+		},
+		"mandatory_update_configuration.deferred.mandatory_at": {
+			Type:             "integer",
+			ShortDescription: "A timestamp (measured in seconds since the Unix epoch) representing when the updates should be enforced",
+			Format:           "unix-time",
+		},
+		"mandatory_update_configuration.type": {
+			Type:             "string",
+			ShortDescription: "The type of mandatory update configuration",
+			Required:         true,
+			MostCommon:       true,
+			Enum: []resource.EnumSpec{
+				{Value: "deferred"},
+				{Value: "immediate"},
+				{Value: "never"},
+			},
+		},
+		"name": {
+			Type:             "string",
+			ShortDescription: "Brief explanation about changes introduced in the deploy plan",
+			MostCommon:       true,
+		},
+		"preferred_device_assets.android_apk.default_launch_app": {
+			Type:             "string",
+			ShortDescription: "ID of the DeviceAsset for the app that launches automatically when the device starts",
+		},
+		"rollout_percentages": {
+			Type:             "array",
+			ShortDescription: "Percentages that deploy plan should go through during rollout",
+			MostCommon:       true,
+		},
+	},
+}
+
+var V1TerminalDeployPlansList = resource.OperationSpec{
+	Name:   "list",
+	Path:   "/v1/terminal/deploy_plans",
+	Method: "GET",
+	Params: map[string]*resource.ParamSpec{
+		"device_deploy_group": {
+			Type:             "string",
+			ShortDescription: "The ID of DeviceDeployGroup that attaches with DeployPlans",
+		},
+		"ending_before": {
+			Type:             "string",
+			ShortDescription: "A cursor for use in pagination",
+		},
+		"limit": {
+			Type:             "integer",
+			ShortDescription: "A limit on the number of objects to be returned",
+		},
+		"starting_after": {
+			Type:             "string",
+			ShortDescription: "A cursor for use in pagination",
+		},
+		"status": {
+			Type:             "array",
+			ShortDescription: "One or more current statuses of DeployPlans",
+		},
+	},
+}
+
+var V1TerminalDeployPlansPause = resource.OperationSpec{
+	Name:   "pause",
+	Path:   "/v1/terminal/deploy_plans/{deploy_plan}/pause",
+	Method: "POST",
+}
+
+var V1TerminalDeployPlansRetrieve = resource.OperationSpec{
+	Name:   "retrieve",
+	Path:   "/v1/terminal/deploy_plans/{deploy_plan}",
+	Method: "GET",
+}
+
+var V1TerminalDeviceAssetVersionsArchive = resource.OperationSpec{
+	Name:   "archive",
+	Path:   "/v1/terminal/device_asset_versions/{device_asset_version}/archive",
+	Method: "POST",
+}
+
+var V1TerminalDeviceAssetVersionsCreate = resource.OperationSpec{
+	Name:   "create",
+	Path:   "/v1/terminal/device_asset_versions",
+	Method: "POST",
+	Params: map[string]*resource.ParamSpec{
+		"app_review.instructions": {
+			Type:             "string",
+			ShortDescription: "Optional instructions and test credentials for the app reviewer to complete review",
+		},
+		"compatible_device_types": {
+			Type:             "array",
+			ShortDescription: "List of compatible device types for this object",
+			Required:         true,
+			MostCommon:       true,
+		},
+		"device_asset": {
+			Type:             "string",
+			ShortDescription: "ID of this object's DeviceAsset",
+			Required:         true,
+			MostCommon:       true,
+		},
+		"file": {
+			Type:             "string",
+			ShortDescription: "ID of File object used to create this object",
+			Required:         true,
+			MostCommon:       true,
+		},
+	},
+}
+
+var V1TerminalDeviceAssetVersionsList = resource.OperationSpec{
+	Name:   "list",
+	Path:   "/v1/terminal/device_asset_versions",
+	Method: "GET",
+	Params: map[string]*resource.ParamSpec{
+		"device_asset": {
+			Type:             "string",
+			ShortDescription: "ID of this object's DeviceAsset",
+			Required:         true,
+		},
+		"ending_before": {
+			Type:             "string",
+			ShortDescription: "A cursor for use in pagination",
+		},
+		"limit": {
+			Type:             "integer",
+			ShortDescription: "A limit on the number of objects to be returned",
+		},
+		"starting_after": {
+			Type:             "string",
+			ShortDescription: "A cursor for use in pagination",
+		},
+	},
+}
+
+var V1TerminalDeviceAssetVersionsRetrieve = resource.OperationSpec{
+	Name:   "retrieve",
+	Path:   "/v1/terminal/device_asset_versions/{device_asset_version}",
+	Method: "GET",
+}
+
+var V1TerminalDeviceAssetVersionsUnarchive = resource.OperationSpec{
+	Name:   "unarchive",
+	Path:   "/v1/terminal/device_asset_versions/{device_asset_version}/unarchive",
+	Method: "POST",
+}
+
+var V1TerminalDeviceAssetVersionsUpdate = resource.OperationSpec{
+	Name:   "update",
+	Path:   "/v1/terminal/device_asset_versions/{device_asset_version}",
+	Method: "POST",
+	Params: map[string]*resource.ParamSpec{
+		"app_review.instructions": {
+			Type:             "string",
+			ShortDescription: "Optional instructions and test credentials for the app reviewer to complete review",
+		},
+	},
+}
+
+var V1TerminalDeviceAssetsArchive = resource.OperationSpec{
+	Name:   "archive",
+	Path:   "/v1/terminal/device_assets/{device_asset}/archive",
+	Method: "POST",
+}
+
+var V1TerminalDeviceAssetsCreate = resource.OperationSpec{
+	Name:   "create",
+	Path:   "/v1/terminal/device_assets",
+	Method: "POST",
+	Params: map[string]*resource.ParamSpec{
+		"android_apk.package_name": {
+			Type:             "string",
+			ShortDescription: "The app's Android application ID",
+			MostCommon:       true,
+		},
+		"name": {
+			Type:             "string",
+			ShortDescription: "Name of this DeviceAsset",
+			Required:         true,
+			MostCommon:       true,
+		},
+		"type": {
+			Type:             "string",
+			ShortDescription: "Type of this DeviceAsset",
+			Required:         true,
+			MostCommon:       true,
+			Enum: []resource.EnumSpec{
+				{Value: "android_apk"},
+			},
+		},
+	},
+}
+
+var V1TerminalDeviceAssetsList = resource.OperationSpec{
+	Name:   "list",
+	Path:   "/v1/terminal/device_assets",
+	Method: "GET",
+	Params: map[string]*resource.ParamSpec{
+		"ending_before": {
+			Type:             "string",
+			ShortDescription: "A cursor for use in pagination",
+		},
+		"limit": {
+			Type:             "integer",
+			ShortDescription: "A limit on the number of objects to be returned",
+		},
+		"starting_after": {
+			Type:             "string",
+			ShortDescription: "A cursor for use in pagination",
+		},
+		"type": {
+			Type:             "string",
+			ShortDescription: "The type of DeviceAssets to list",
+			Enum: []resource.EnumSpec{
+				{Value: "android_apk"},
+			},
+		},
+	},
+}
+
+var V1TerminalDeviceAssetsRetrieve = resource.OperationSpec{
+	Name:   "retrieve",
+	Path:   "/v1/terminal/device_assets/{device_asset}",
+	Method: "GET",
+}
+
+var V1TerminalDeviceAssetsUnarchive = resource.OperationSpec{
+	Name:   "unarchive",
+	Path:   "/v1/terminal/device_assets/{device_asset}/unarchive",
+	Method: "POST",
+}
+
+var V1TerminalDeviceDeployGroupsCreate = resource.OperationSpec{
+	Name:   "create",
+	Path:   "/v1/terminal/device_deploy_groups",
+	Method: "POST",
+	Params: map[string]*resource.ParamSpec{
+		"compatible_device_types": {
+			Type:             "array",
+			ShortDescription: "List of compatible device types for this device deploy group",
+			Required:         true,
+			MostCommon:       true,
+		},
+		"is_default": {
+			Type:             "boolean",
+			ShortDescription: "Whether or not this is the default device deploy group",
+			MostCommon:       true,
+		},
+		"name": {
+			Type:             "string",
+			ShortDescription: "Name of the device deploy group",
+			Required:         true,
+			MostCommon:       true,
+		},
+	},
+}
+
+var V1TerminalDeviceDeployGroupsDelete = resource.OperationSpec{
+	Name:   "delete",
+	Path:   "/v1/terminal/device_deploy_groups/{device_deploy_group}",
+	Method: "DELETE",
+}
+
+var V1TerminalDeviceDeployGroupsList = resource.OperationSpec{
+	Name:   "list",
+	Path:   "/v1/terminal/device_deploy_groups",
+	Method: "GET",
+	Params: map[string]*resource.ParamSpec{
+		"device_type": {
+			Type:             "string",
+			ShortDescription: "Device type that maps to a deploy group",
+			Enum: []resource.EnumSpec{
+				{Value: "stripe_s700"},
+				{Value: "stripe_s700_devkit"},
+				{Value: "stripe_s710"},
+				{Value: "stripe_s710_devkit"},
+				{Value: "stripe_t600"},
+				{Value: "stripe_t600_devkit"},
+				{Value: "verifone_ux700"},
+				{Value: "verifone_ux700_devkit"},
+				{Value: "verifone_v660p"},
+				{Value: "verifone_v660p_devkit"},
+			},
+		},
+		"ending_before": {
+			Type:             "string",
+			ShortDescription: "A cursor for use in pagination",
+		},
+		"is_default": {
+			Type:             "boolean",
+			ShortDescription: "Whether or not to return default device deploy groups",
+		},
+		"limit": {
+			Type:             "integer",
+			ShortDescription: "A limit on the number of objects to be returned",
+		},
+		"starting_after": {
+			Type:             "string",
+			ShortDescription: "A cursor for use in pagination",
+		},
+	},
+}
+
+var V1TerminalDeviceDeployGroupsRetrieve = resource.OperationSpec{
+	Name:   "retrieve",
+	Path:   "/v1/terminal/device_deploy_groups/{device_deploy_group}",
+	Method: "GET",
+}
+
+var V1TerminalDeviceDeployGroupsUpdate = resource.OperationSpec{
+	Name:   "update",
+	Path:   "/v1/terminal/device_deploy_groups/{device_deploy_group}",
+	Method: "POST",
+	Params: map[string]*resource.ParamSpec{
+		"compatible_device_types": {
+			Type:             "array",
+			ShortDescription: "List of compatible device types for this device deploy group",
+			MostCommon:       true,
+		},
+		"name": {
+			Type:             "string",
+			ShortDescription: "Name of the device deploy group",
+			MostCommon:       true,
+		},
+	},
+}
+
 var V1TerminalLocationsCreate = resource.OperationSpec{
 	Name:   "create",
 	Path:   "/v1/terminal/locations",
@@ -36828,6 +37399,10 @@ var V1TerminalLocationsList = resource.OperationSpec{
 	Path:   "/v1/terminal/locations",
 	Method: "GET",
 	Params: map[string]*resource.ParamSpec{
+		"device_deploy_group": {
+			Type:             "string",
+			ShortDescription: "If present, filter locations by DeviceDeployGroup ID",
+		},
 		"ending_before": {
 			Type:             "string",
 			ShortDescription: "A cursor for use in pagination",
@@ -36937,6 +37512,10 @@ var V1TerminalLocationsUpdate = resource.OperationSpec{
 		"configuration_overrides": {
 			Type:             "string",
 			ShortDescription: "The ID of a configuration that will be used to customize all readers in this location",
+		},
+		"device_deploy_groups": {
+			Type:             "array",
+			ShortDescription: "An array of device deploy groups",
 		},
 		"display_name": {
 			Type:             "string",
@@ -37088,6 +37667,10 @@ var V1TerminalReadersList = resource.OperationSpec{
 	Path:   "/v1/terminal/readers",
 	Method: "GET",
 	Params: map[string]*resource.ParamSpec{
+		"device_deploy_group": {
+			Type:             "string",
+			ShortDescription: "Filters readers by device deploy group",
+		},
 		"device_type": {
 			Type:             "string",
 			ShortDescription: "Filters readers by device type",
@@ -37731,7 +38314,9 @@ var V1TestHelpersConfirmationTokensCreate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
+				{Value: "vipps"},
 				{Value: "wechat_pay"},
+				{Value: "wero"},
 				{Value: "zip"},
 			},
 		},
@@ -37783,6 +38368,10 @@ var V1TestHelpersConfirmationTokensCreate = resource.OperationSpec{
 		"payment_method_data.us_bank_account.routing_number": {
 			Type:             "string",
 			ShortDescription: "Routing number of the bank account",
+		},
+		"payment_method_data.us_bank_account.token": {
+			Type:             "string",
+			ShortDescription: "The ID of a bank account [Token](/api/tokens/object) to use as a payment method",
 		},
 		"payment_method_options.card.installments.plan.count": {
 			Type:             "integer",
@@ -38174,7 +38763,7 @@ var V1TestHelpersIssuingAuthorizationsCreate = resource.OperationSpec{
 		},
 		"is_amount_controllable": {
 			Type:             "boolean",
-			ShortDescription: "If set `true`, you may provide [amount](https://docs.stripe.com/api/issuing/authorizations/approve#approve_issuing_authorization-amount) to control how much to hold for the authorization",
+			ShortDescription: "If set `true`, you may provide [amount](https://docs.stripe.com/api/issuing/authorizations/approve#approve_issuing_authorization-amount) to approve a lower amount than requested",
 		},
 		"merchant_amount": {
 			Type:             "integer",
@@ -38778,7 +39367,7 @@ var V1TestHelpersIssuingAuthorizationsIncrement = resource.OperationSpec{
 		},
 		"is_amount_controllable": {
 			Type:             "boolean",
-			ShortDescription: "If set `true`, you may provide [amount](https://docs.stripe.com/api/issuing/authorizations/approve#approve_issuing_authorization-amount) to control how much to hold for the authorization",
+			ShortDescription: "If set `true`, you may provide [amount](https://docs.stripe.com/api/issuing/authorizations/approve#approve_issuing_authorization-amount) to approve a lower amount than requested",
 			MostCommon:       true,
 		},
 	},
@@ -42637,6 +43226,10 @@ var V1TreasuryOutboundPaymentsCreate = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "Routing number of the bank account",
 		},
+		"destination_payment_method_data.us_bank_account.token": {
+			Type:             "string",
+			ShortDescription: "The ID of a bank account [Token](/api/tokens/object) to use as a payment method",
+		},
 		"destination_payment_method_options.us_bank_account.network": {
 			Type:             "string",
 			ShortDescription: "Specifies the network rails to be used",
@@ -43412,6 +44005,7 @@ var V1WebhookEndpointsCreate = resource.OperationSpec{
 				{Value: "2026-09-30.endive"},
 				{Value: "2026-10-28.endive"},
 				{Value: "2026-11-18.endive"},
+				{Value: "2026-12-16.endive"},
 			},
 		},
 		"connect": {
@@ -43976,6 +44570,7 @@ var V2CoreAccountPersonTokensCreate = resource.OperationSpec{
 				{Value: "pl_pesel"},
 				{Value: "pt_nif"},
 				{Value: "ro_cnp"},
+				{Value: "rs_jmbg"},
 				{Value: "sa_tin"},
 				{Value: "se_pin"},
 				{Value: "sg_fin"},
@@ -44401,6 +44996,7 @@ var V2CoreAccountPersonsCreate = resource.OperationSpec{
 				{Value: "pl_pesel"},
 				{Value: "pt_nif"},
 				{Value: "ro_cnp"},
+				{Value: "rs_jmbg"},
 				{Value: "sa_tin"},
 				{Value: "se_pin"},
 				{Value: "sg_fin"},
@@ -44852,6 +45448,7 @@ var V2CoreAccountPersonsUpdate = resource.OperationSpec{
 				{Value: "pl_pesel"},
 				{Value: "pt_nif"},
 				{Value: "ro_cnp"},
+				{Value: "rs_jmbg"},
 				{Value: "sa_tin"},
 				{Value: "se_pin"},
 				{Value: "sg_fin"},
@@ -45139,7 +45736,7 @@ var V2CoreAccountTokensCreate = resource.OperationSpec{
 		},
 		"identity.business_details.annual_revenue.amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 		"identity.business_details.annual_revenue.fiscal_year_end": {
 			Type:             "string",
@@ -45410,7 +46007,7 @@ var V2CoreAccountTokensCreate = resource.OperationSpec{
 		},
 		"identity.business_details.monthly_estimated_revenue.amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 		"identity.business_details.phone": {
 			Type:             "string",
@@ -45784,6 +46381,7 @@ var V2CoreAccountTokensCreate = resource.OperationSpec{
 				{Value: "pl_pesel"},
 				{Value: "pt_nif"},
 				{Value: "ro_cnp"},
+				{Value: "rs_jmbg"},
 				{Value: "sa_tin"},
 				{Value: "se_pin"},
 				{Value: "sg_fin"},
@@ -46272,6 +46870,10 @@ var V2CoreAccountsCreate = resource.OperationSpec{
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
 		},
+		"configuration.merchant.capabilities.wero_payments.requested": {
+			Type:             "boolean",
+			ShortDescription: "To request a new Capability for an account, pass true",
+		},
 		"configuration.merchant.capabilities.zip_payments.requested": {
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
@@ -46434,6 +47036,10 @@ var V2CoreAccountsCreate = resource.OperationSpec{
 			ShortDescription: "To request a new Capability for an account, pass true",
 		},
 		"configuration.recipient.capabilities.bank_accounts.sepa.requested": {
+			Type:             "boolean",
+			ShortDescription: "To request a new Capability for an account, pass true",
+		},
+		"configuration.recipient.capabilities.bank_accounts.sepa_instant.requested": {
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
 		},
@@ -46654,7 +47260,7 @@ var V2CoreAccountsCreate = resource.OperationSpec{
 		},
 		"identity.business_details.annual_revenue.amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 		"identity.business_details.annual_revenue.fiscal_year_end": {
 			Type:             "string",
@@ -46925,7 +47531,7 @@ var V2CoreAccountsCreate = resource.OperationSpec{
 		},
 		"identity.business_details.monthly_estimated_revenue.amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 		"identity.business_details.phone": {
 			Type:             "string",
@@ -47303,6 +47909,7 @@ var V2CoreAccountsCreate = resource.OperationSpec{
 				{Value: "pl_pesel"},
 				{Value: "pt_nif"},
 				{Value: "ro_cnp"},
+				{Value: "rs_jmbg"},
 				{Value: "sa_tin"},
 				{Value: "se_pin"},
 				{Value: "sg_fin"},
@@ -47475,10 +48082,52 @@ var V2CoreAccountsList = resource.OperationSpec{
 	},
 }
 
+var V2CoreAccountsReject = resource.OperationSpec{
+	Name:   "reject",
+	Path:   "/v2/core/accounts/{id}/reject",
+	Method: "POST",
+	Params: map[string]*resource.ParamSpec{
+		"include": {
+			Type:             "array",
+			ShortDescription: "Additional fields to include in the response",
+		},
+		"preserve_operations": {
+			Type:             "array",
+			ShortDescription: "Operations that remain unaffected by the rejection",
+		},
+		"reason": {
+			Type:             "string",
+			ShortDescription: "The reason for rejecting the Account",
+			Required:         true,
+			Enum: []resource.EnumSpec{
+				{Value: "credit"},
+				{Value: "fraud_no_intent_to_fulfill"},
+				{Value: "fraud_other"},
+				{Value: "fraud_payment_method_casher"},
+				{Value: "fraud_payment_method_tester"},
+				{Value: "other"},
+				{Value: "terms_of_service"},
+			},
+		},
+	},
+}
+
 var V2CoreAccountsRetrieve = resource.OperationSpec{
 	Name:   "retrieve",
 	Path:   "/v2/core/accounts/{id}",
 	Method: "GET",
+	Params: map[string]*resource.ParamSpec{
+		"include": {
+			Type:             "array",
+			ShortDescription: "Additional fields to include in the response",
+		},
+	},
+}
+
+var V2CoreAccountsUnreject = resource.OperationSpec{
+	Name:   "unreject",
+	Path:   "/v2/core/accounts/{id}/unreject",
+	Method: "POST",
 	Params: map[string]*resource.ParamSpec{
 		"include": {
 			Type:             "array",
@@ -47834,6 +48483,10 @@ var V2CoreAccountsUpdate = resource.OperationSpec{
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
 		},
+		"configuration.merchant.capabilities.wero_payments.requested": {
+			Type:             "boolean",
+			ShortDescription: "To request a new Capability for an account, pass true",
+		},
 		"configuration.merchant.capabilities.zip_payments.requested": {
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
@@ -48000,6 +48653,10 @@ var V2CoreAccountsUpdate = resource.OperationSpec{
 			ShortDescription: "To request a new Capability for an account, pass true",
 		},
 		"configuration.recipient.capabilities.bank_accounts.sepa.requested": {
+			Type:             "boolean",
+			ShortDescription: "To request a new Capability for an account, pass true",
+		},
+		"configuration.recipient.capabilities.bank_accounts.sepa_instant.requested": {
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
 		},
@@ -48246,7 +48903,7 @@ var V2CoreAccountsUpdate = resource.OperationSpec{
 		},
 		"identity.business_details.annual_revenue.amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 		"identity.business_details.annual_revenue.fiscal_year_end": {
 			Type:             "string",
@@ -48517,7 +49174,7 @@ var V2CoreAccountsUpdate = resource.OperationSpec{
 		},
 		"identity.business_details.monthly_estimated_revenue.amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 		"identity.business_details.phone": {
 			Type:             "string",
@@ -48895,6 +49552,7 @@ var V2CoreAccountsUpdate = resource.OperationSpec{
 				{Value: "pl_pesel"},
 				{Value: "pt_nif"},
 				{Value: "ro_cnp"},
+				{Value: "rs_jmbg"},
 				{Value: "sa_tin"},
 				{Value: "se_pin"},
 				{Value: "sg_fin"},
@@ -49174,6 +49832,14 @@ var V2CoreEventDestinationsCreate = resource.OperationSpec{
 		"snapshot_api_version": {
 			Type:             "string",
 			ShortDescription: "For snapshot events only, the Stripe API version used to render event objects; do not provide this for thin events",
+		},
+		"status": {
+			Type:             "string",
+			ShortDescription: "The initial status of the destination",
+			Enum: []resource.EnumSpec{
+				{Value: "disabled"},
+				{Value: "enabled"},
+			},
 		},
 		"type": {
 			Type:             "string",
@@ -49615,7 +50281,7 @@ var V2MoneyManagementFinancialAddressCreditSimulationsTestHelpersCredit = resour
 		},
 		"amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 			Required:         true,
 		},
 		"network": {
@@ -49710,7 +50376,7 @@ var V2MoneyManagementInboundTransfersCreate = resource.OperationSpec{
 		},
 		"amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 			Required:         true,
 		},
 		"description": {
@@ -49799,7 +50465,7 @@ var V2MoneyManagementOutboundPaymentsCreate = resource.OperationSpec{
 		},
 		"amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 			Required:         true,
 		},
 		"description": {
@@ -49966,6 +50632,22 @@ var V2MoneyManagementOutboundSetupIntentsCreate = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "The swift code of the bank account, if present",
 		},
+		"payout_method_data.card.currency": {
+			Type:             "string",
+			ShortDescription: "The currency of the card",
+		},
+		"payout_method_data.card.exp_month": {
+			Type:             "string",
+			ShortDescription: "The expiration month of the card",
+		},
+		"payout_method_data.card.exp_year": {
+			Type:             "string",
+			ShortDescription: "The expiration year of the card",
+		},
+		"payout_method_data.card.number": {
+			Type:             "string",
+			ShortDescription: "The card number",
+		},
 		"payout_method_data.type": {
 			Type:             "string",
 			ShortDescription: "Open Enum",
@@ -50050,6 +50732,22 @@ var V2MoneyManagementOutboundSetupIntentsUpdate = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "The swift code of the bank account, if present",
 		},
+		"payout_method_data.card.currency": {
+			Type:             "string",
+			ShortDescription: "The currency of the card",
+		},
+		"payout_method_data.card.exp_month": {
+			Type:             "string",
+			ShortDescription: "The expiration month of the card",
+		},
+		"payout_method_data.card.exp_year": {
+			Type:             "string",
+			ShortDescription: "The expiration year of the card",
+		},
+		"payout_method_data.card.number": {
+			Type:             "string",
+			ShortDescription: "The card number",
+		},
 		"payout_method_data.type": {
 			Type:             "string",
 			ShortDescription: "Open Enum",
@@ -50085,7 +50783,7 @@ var V2MoneyManagementPayoutIntentsCreate = resource.OperationSpec{
 		},
 		"amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 			Required:         true,
 		},
 		"confirmation_method": {
@@ -50520,51 +51218,172 @@ var V2MoneyManagementTransactionsUpdate = resource.OperationSpec{
 	},
 }
 
-var V2PreviewBillingBillSettingVersionsList = resource.OperationSpec{
-	Name:      "list",
-	Path:      "/v2/billing/bill_settings/{bill_setting_id}/versions",
+var V2PreviewBillingContractTermQuantityChangesListContractTermQuantityChanges = resource.OperationSpec{
+	Name:      "list_contract_term_quantity_changes",
+	Path:      "/v2/billing/contracts/{contract_id}/terms/{term}/quantity_changes",
 	Method:    "GET",
 	IsPreview: true,
 	Params: map[string]*resource.ParamSpec{
 		"limit": {
 			Type:             "integer",
-			ShortDescription: "Optionally set the maximum number of results per page",
+			ShortDescription: "The maximum number of quantity changes to return on one page",
 		},
 		"page": {
 			Type:             "string",
-			ShortDescription: "Opaque page token",
+			ShortDescription: "A cursor for pagination",
 		},
 	},
 }
 
-var V2PreviewBillingBillSettingVersionsRetrieve = resource.OperationSpec{
-	Name:      "retrieve",
-	Path:      "/v2/billing/bill_settings/{bill_setting_id}/versions/{id}",
+var V2PreviewBillingContractTermsListContractTerms = resource.OperationSpec{
+	Name:      "list_contract_terms",
+	Path:      "/v2/billing/contracts/{contract_id}/terms",
+	Method:    "GET",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"limit": {
+			Type:             "integer",
+			ShortDescription: "The maximum number of terms to return on one page",
+		},
+		"page": {
+			Type:             "string",
+			ShortDescription: "A cursor for pagination",
+		},
+		"type": {
+			Type:             "string",
+			ShortDescription: "Only return terms of this type, for example `pricing_override`",
+			Enum: []resource.EnumSpec{
+				{Value: "pricing_override"},
+				{Value: "recurring_price"},
+				{Value: "scheduled_fee"},
+			},
+		},
+	},
+}
+
+var V2PreviewBillingContractTermsRetrieveContractTerm = resource.OperationSpec{
+	Name:      "retrieve_contract_term",
+	Path:      "/v2/billing/contracts/{contract_id}/terms/{id}",
 	Method:    "GET",
 	IsPreview: true,
 }
 
-var V2PreviewBillingBillSettingsCreate = resource.OperationSpec{
-	Name:      "create",
-	Path:      "/v2/billing/bill_settings",
+var V2PreviewBillingContractsActivate = resource.OperationSpec{
+	Name:      "activate",
+	Path:      "/v2/billing/contracts/{id}/activate",
 	Method:    "POST",
 	IsPreview: true,
 	Params: map[string]*resource.ParamSpec{
-		"calculation.tax.type": {
+		"include": {
+			Type:             "array",
+			ShortDescription: "Extra data to add to the response",
+		},
+	},
+}
+
+var V2PreviewBillingContractsCancel = resource.OperationSpec{
+	Name:      "cancel",
+	Path:      "/v2/billing/contracts/{id}/cancel",
+	Method:    "POST",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"include": {
+			Type:             "array",
+			ShortDescription: "Extra data to add to the response",
+		},
+		"proration_behavior": {
 			Type:             "string",
-			ShortDescription: "Determines if tax is calculated automatically based on a PTC or manually based on rules defined by the business",
+			ShortDescription: "Whether Stripe prorates charges for partial service periods when the cancellation takes effect",
 			Enum: []resource.EnumSpec{
-				{Value: "automatic"},
-				{Value: "manual"},
+				{Value: "none"},
+				{Value: "prorated"},
 			},
 		},
-		"display_name": {
-			Type:             "string",
-			ShortDescription: "An optional customer-facing display name for the CollectionSetting object",
+		"terms": {
+			Type:             "json",
+			ShortDescription: "Proration settings for specific terms",
 		},
-		"invoice.time_until_due.interval": {
+		"terms.N.proration_behavior": {
 			Type:             "string",
-			ShortDescription: "The interval unit for the time until due",
+			ShortDescription: "Whether Stripe prorates charges for partial service periods of this term: `prorated` or `none`",
+			Enum: []resource.EnumSpec{
+				{Value: "none"},
+				{Value: "prorated"},
+			},
+		},
+		"terms.N.term.id": {
+			Type:             "string",
+			ShortDescription: "The ID of the term, for example `ctrm_123`",
+		},
+		"terms.N.term.lookup_key": {
+			Type:             "string",
+			ShortDescription: "The `lookup_key` of the term, for example `seats`",
+		},
+		"terms.N.term.type": {
+			Type:             "string",
+			ShortDescription: "How you identify the term: `id` or `lookup_key`",
+			Enum: []resource.EnumSpec{
+				{Value: "id"},
+				{Value: "lookup_key"},
+			},
+		},
+	},
+}
+
+var V2PreviewBillingContractsCreate = resource.OperationSpec{
+	Name:      "create",
+	Path:      "/v2/billing/contracts",
+	Method:    "POST",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"billing_cycle_anchor.config.day_of_month": {
+			Type:             "integer",
+			ShortDescription: "The day of the month to bill on, from 1 to 31",
+		},
+		"billing_cycle_anchor.config.hour": {
+			Type:             "integer",
+			ShortDescription: "The hour of the day to bill at, from 0 to 23, in UTC",
+		},
+		"billing_cycle_anchor.config.minute": {
+			Type:             "integer",
+			ShortDescription: "The minute of the hour to bill at, from 0 to 59",
+		},
+		"billing_cycle_anchor.config.month_of_year": {
+			Type:             "integer",
+			ShortDescription: "The month of the year to bill on, from 1 (January) to 12 (December)",
+		},
+		"billing_cycle_anchor.config.second": {
+			Type:             "integer",
+			ShortDescription: "The second of the minute to bill at, from 0 to 59",
+		},
+		"billing_cycle_anchor.timestamp": {
+			Type:             "string",
+			ShortDescription: "The exact anchor time",
+			Format:           "date-time",
+		},
+		"billing_cycle_anchor.type": {
+			Type:             "string",
+			ShortDescription: "How you set the anchor: `timestamp` for an exact time, or `config` for calendar values",
+			Enum: []resource.EnumSpec{
+				{Value: "config"},
+				{Value: "timestamp"},
+			},
+		},
+		"billing_settings.collection_method": {
+			Type:             "string",
+			ShortDescription: "How Stripe collects payment",
+			Enum: []resource.EnumSpec{
+				{Value: "charge_automatically"},
+				{Value: "send_invoice"},
+			},
+		},
+		"billing_settings.default_payment_method": {
+			Type:             "string",
+			ShortDescription: "The ID of the payment method to charge for the contract's invoices, for example `pm_123`",
+		},
+		"billing_settings.invoice_time_until_due.interval": {
+			Type:             "string",
+			ShortDescription: "The unit of time: `day`, `week`, `month`, or `year`",
 			Enum: []resource.EnumSpec{
 				{Value: "day"},
 				{Value: "month"},
@@ -50572,70 +51391,736 @@ var V2PreviewBillingBillSettingsCreate = resource.OperationSpec{
 				{Value: "year"},
 			},
 		},
-		"invoice.time_until_due.interval_count": {
+		"billing_settings.invoice_time_until_due.interval_count": {
 			Type:             "integer",
-			ShortDescription: "The number of interval units",
+			ShortDescription: "The number of units",
 		},
-		"invoice_rendering_template": {
+		"billing_settings.payment_method_configuration": {
 			Type:             "string",
-			ShortDescription: "The ID of the invoice rendering template to be used when generating invoices",
+			ShortDescription: "The ID of a payment method configuration, for example `pmc_123`",
 		},
-		"lookup_key": {
+		"billing_settings.tax.type": {
 			Type:             "string",
-			ShortDescription: "A lookup key used to retrieve settings dynamically from a static string",
+			ShortDescription: "How Stripe calculates tax",
+			Enum: []resource.EnumSpec{
+				{Value: "automatic"},
+				{Value: "off"},
+			},
+		},
+		"contract_number": {
+			Type:             "string",
+			ShortDescription: "Your own reference number for the contract, for example `C-2026-0001`",
+			Required:         true,
+		},
+		"currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter [ISO currency code](https://www.iso.org/iso-4217-currency-codes.html), in lowercase, for example\n`usd`",
+			Required:         true,
+		},
+		"customer": {
+			Type:             "string",
+			ShortDescription: "The contract's customer ID, for example `cus_123`",
+			Required:         true,
+		},
+		"include": {
+			Type:             "array",
+			ShortDescription: "Extra data to add to the response",
+		},
+		"terms": {
+			Type:             "json",
+			ShortDescription: "The terms of the agreement",
+		},
+		"terms.N.lookup_key": {
+			Type:             "string",
+			ShortDescription: "Your own unique name for the term, for example `platform_fee`",
+		},
+		"terms.N.pricing_override.criteria": {
+			Type:             "json",
+			ShortDescription: "Rules that choose which terms the override applies to",
+		},
+		"terms.N.pricing_override.criteria.N.terms": {
+			Type:             "json",
+			ShortDescription: "The terms that the rule names, by ID or `lookup_key`",
+		},
+		"terms.N.pricing_override.criteria.N.terms.N.id": {
+			Type:             "string",
+			ShortDescription: "The ID of the term, for example `ctrm_123`",
+		},
+		"terms.N.pricing_override.criteria.N.terms.N.lookup_key": {
+			Type:             "string",
+			ShortDescription: "The `lookup_key` of the term, for example `seats`",
+		},
+		"terms.N.pricing_override.criteria.N.terms.N.type": {
+			Type:             "string",
+			ShortDescription: "How you identify the term: `id` or `lookup_key`",
+			Enum: []resource.EnumSpec{
+				{Value: "id"},
+				{Value: "lookup_key"},
+			},
+		},
+		"terms.N.pricing_override.criteria.N.type": {
+			Type:             "string",
+			ShortDescription: "Whether the rule selects terms (`include`) or removes them from the selection (`exclude`)",
+			Enum: []resource.EnumSpec{
+				{Value: "exclude"},
+				{Value: "include"},
+			},
+		},
+		"terms.N.pricing_override.ends_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The end time",
+			Format:           "date-time",
+		},
+		"terms.N.pricing_override.ends_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the end time",
+			Enum: []resource.EnumSpec{
+				{Value: "never"},
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"terms.N.pricing_override.multiply.factor": {
+			Type:             "string",
+			ShortDescription: "The number to multiply the original price by, as a decimal string",
+			Format:           "decimal",
+		},
+		"terms.N.pricing_override.overwrite.billing_scheme": {
+			Type:             "string",
+			ShortDescription: "How the new price calculates the amount",
+			Enum: []resource.EnumSpec{
+				{Value: "per_unit"},
+				{Value: "tiered"},
+			},
+		},
+		"terms.N.pricing_override.overwrite.tiers": {
+			Type:             "json",
+			ShortDescription: "The price tiers, from the lowest quantity to the highest",
+		},
+		"terms.N.pricing_override.overwrite.tiers.N.flat_amount_decimal": {
+			Type:             "string",
+			ShortDescription: "A fixed amount for the tier in the smallest currency unit, as a decimal string",
+			Format:           "decimal",
+		},
+		"terms.N.pricing_override.overwrite.tiers.N.unit_amount_decimal": {
+			Type:             "string",
+			ShortDescription: "The price of each unit in this tier in the smallest currency unit, as a decimal string",
+			Format:           "decimal",
+		},
+		"terms.N.pricing_override.overwrite.tiers.N.up_to": {
+			Type:             "string",
+			ShortDescription: "The largest quantity in this tier, as a positive whole number",
+			Format:           "int64",
+		},
+		"terms.N.pricing_override.overwrite.tiers_mode": {
+			Type:             "string",
+			ShortDescription: "How Stripe uses `tiers`: `graduated` or `volume`",
+			Enum: []resource.EnumSpec{
+				{Value: "graduated"},
+				{Value: "volume"},
+			},
+		},
+		"terms.N.pricing_override.overwrite.unit_amount_decimal": {
+			Type:             "string",
+			ShortDescription: "The new price of one unit in the smallest currency unit, as a decimal string",
+			Format:           "decimal",
+		},
+		"terms.N.pricing_override.priority": {
+			Type:             "integer",
+			ShortDescription: "Decides which override wins when more than one override applies to the same term at the same time",
+		},
+		"terms.N.pricing_override.starts_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The start time",
+			Format:           "date-time",
+		},
+		"terms.N.pricing_override.starts_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the start time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"terms.N.pricing_override.type": {
+			Type:             "string",
+			ShortDescription: "How the override changes the price: `multiply` or `overwrite`",
+			Enum: []resource.EnumSpec{
+				{Value: "multiply"},
+				{Value: "overwrite"},
+			},
+		},
+		"terms.N.recurring_price.ends_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The end time",
+			Format:           "date-time",
+		},
+		"terms.N.recurring_price.ends_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the end time",
+			Enum: []resource.EnumSpec{
+				{Value: "never"},
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"terms.N.recurring_price.price": {
+			Type:             "string",
+			ShortDescription: "The ID of a recurring price, for example `price_123`",
+		},
+		"terms.N.recurring_price.quantity": {
+			Type:             "string",
+			ShortDescription: "The number of units, for example `\"50\"` for 50 seats",
+			Format:           "decimal",
+		},
+		"terms.N.recurring_price.starts_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The start time",
+			Format:           "date-time",
+		},
+		"terms.N.recurring_price.starts_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the start time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"terms.N.scheduled_fee.bill_schedule.custom": {
+			Type:             "json",
+			ShortDescription: "The payments, from 1 to 10",
+		},
+		"terms.N.scheduled_fee.bill_schedule.custom.N.bill_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The timestamp at which the entry should be billed",
+			Format:           "date-time",
+		},
+		"terms.N.scheduled_fee.bill_schedule.custom.N.bill_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the bill time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"terms.N.scheduled_fee.bill_schedule.custom.N.quantity": {
+			Type:             "string",
+			ShortDescription: "The number of units, as a decimal string",
+			Format:           "decimal",
+		},
+		"terms.N.scheduled_fee.bill_schedule.custom.N.unit_amount_decimal": {
+			Type:             "string",
+			ShortDescription: "The price of one unit in the smallest currency unit, as a decimal string",
+			Format:           "decimal",
+		},
+		"terms.N.scheduled_fee.bill_schedule.type": {
+			Type:             "string",
+			ShortDescription: "The kind of schedule",
+			Enum: []resource.EnumSpec{
+				{Value: "custom"},
+			},
+		},
+		"terms.N.scheduled_fee.product": {
+			Type:             "string",
+			ShortDescription: "The ID of the product to bill, for example `prod_123`",
+		},
+		"terms.N.scheduled_fee.service_period.ends_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The start time",
+			Format:           "date-time",
+		},
+		"terms.N.scheduled_fee.service_period.ends_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the start time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"terms.N.scheduled_fee.service_period.starts_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The start time",
+			Format:           "date-time",
+		},
+		"terms.N.scheduled_fee.service_period.starts_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the start time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"terms.N.type": {
+			Type:             "string",
+			ShortDescription: "The kind of term",
+			Enum: []resource.EnumSpec{
+				{Value: "pricing_override"},
+				{Value: "recurring_price"},
+				{Value: "scheduled_fee"},
+			},
 		},
 	},
 }
 
-var V2PreviewBillingBillSettingsList = resource.OperationSpec{
+var V2PreviewBillingContractsDelete = resource.OperationSpec{
+	Name:      "delete",
+	Path:      "/v2/billing/contracts/{id}",
+	Method:    "DELETE",
+	IsPreview: true,
+}
+
+var V2PreviewBillingContractsList = resource.OperationSpec{
 	Name:      "list",
-	Path:      "/v2/billing/bill_settings",
+	Path:      "/v2/billing/contracts",
 	Method:    "GET",
 	IsPreview: true,
 	Params: map[string]*resource.ParamSpec{
+		"customer": {
+			Type:             "string",
+			ShortDescription: "Only return contracts for this customer, for example `cus_123`",
+		},
+		"include": {
+			Type:             "array",
+			ShortDescription: "Extra data to add to the response",
+		},
 		"limit": {
 			Type:             "integer",
-			ShortDescription: "Optionally set the maximum number of results per page",
-		},
-		"lookup_keys": {
-			Type:             "array",
-			ShortDescription: "Only return the settings with these lookup_keys, if any exist",
+			ShortDescription: "The maximum number of contracts to return on one page",
 		},
 		"page": {
 			Type:             "string",
-			ShortDescription: "Opaque page token",
+			ShortDescription: "A cursor for pagination",
 		},
 	},
 }
 
-var V2PreviewBillingBillSettingsRetrieve = resource.OperationSpec{
+var V2PreviewBillingContractsRetrieve = resource.OperationSpec{
 	Name:      "retrieve",
-	Path:      "/v2/billing/bill_settings/{id}",
+	Path:      "/v2/billing/contracts/{id}",
 	Method:    "GET",
 	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"include": {
+			Type:             "array",
+			ShortDescription: "Extra data to add to the response",
+		},
+	},
 }
 
-var V2PreviewBillingBillSettingsUpdate = resource.OperationSpec{
+var V2PreviewBillingContractsUpdate = resource.OperationSpec{
 	Name:      "update",
-	Path:      "/v2/billing/bill_settings/{id}",
+	Path:      "/v2/billing/contracts/{id}",
 	Method:    "POST",
 	IsPreview: true,
 	Params: map[string]*resource.ParamSpec{
-		"calculation.tax.type": {
+		"actions": {
+			Type:             "json",
+			ShortDescription: "Changes to the contract's terms",
+		},
+		"actions.N.add_term.lookup_key": {
 			Type:             "string",
-			ShortDescription: "Determines if tax is calculated automatically based on a PTC or manually based on rules defined by the business",
+			ShortDescription: "Your own unique name for the term, for example `platform_fee`",
+		},
+		"actions.N.add_term.pricing_override.criteria": {
+			Type:             "json",
+			ShortDescription: "Rules that choose which terms the override applies to",
+		},
+		"actions.N.add_term.pricing_override.criteria.N.terms": {
+			Type:             "json",
+			ShortDescription: "The terms that the rule names, by ID or `lookup_key`",
+		},
+		"actions.N.add_term.pricing_override.criteria.N.terms.N.id": {
+			Type:             "string",
+			ShortDescription: "The ID of the term, for example `ctrm_123`",
+		},
+		"actions.N.add_term.pricing_override.criteria.N.terms.N.lookup_key": {
+			Type:             "string",
+			ShortDescription: "The `lookup_key` of the term, for example `seats`",
+		},
+		"actions.N.add_term.pricing_override.criteria.N.terms.N.type": {
+			Type:             "string",
+			ShortDescription: "How you identify the term: `id` or `lookup_key`",
 			Enum: []resource.EnumSpec{
-				{Value: "automatic"},
-				{Value: "manual"},
+				{Value: "id"},
+				{Value: "lookup_key"},
 			},
 		},
-		"display_name": {
+		"actions.N.add_term.pricing_override.criteria.N.type": {
 			Type:             "string",
-			ShortDescription: "An optional customer-facing display name for the BillSetting object",
+			ShortDescription: "Whether the rule selects terms (`include`) or removes them from the selection (`exclude`)",
+			Enum: []resource.EnumSpec{
+				{Value: "exclude"},
+				{Value: "include"},
+			},
 		},
-		"invoice.time_until_due.interval": {
+		"actions.N.add_term.pricing_override.ends_at.timestamp": {
 			Type:             "string",
-			ShortDescription: "The interval unit for the time until due",
+			ShortDescription: "The end time",
+			Format:           "date-time",
+		},
+		"actions.N.add_term.pricing_override.ends_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the end time",
+			Enum: []resource.EnumSpec{
+				{Value: "never"},
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.add_term.pricing_override.multiply.factor": {
+			Type:             "string",
+			ShortDescription: "The number to multiply the original price by, as a decimal string",
+			Format:           "decimal",
+		},
+		"actions.N.add_term.pricing_override.overwrite.billing_scheme": {
+			Type:             "string",
+			ShortDescription: "How the new price calculates the amount",
+			Enum: []resource.EnumSpec{
+				{Value: "per_unit"},
+				{Value: "tiered"},
+			},
+		},
+		"actions.N.add_term.pricing_override.overwrite.tiers": {
+			Type:             "json",
+			ShortDescription: "The price tiers, from the lowest quantity to the highest",
+		},
+		"actions.N.add_term.pricing_override.overwrite.tiers.N.flat_amount_decimal": {
+			Type:             "string",
+			ShortDescription: "A fixed amount for the tier in the smallest currency unit, as a decimal string",
+			Format:           "decimal",
+		},
+		"actions.N.add_term.pricing_override.overwrite.tiers.N.unit_amount_decimal": {
+			Type:             "string",
+			ShortDescription: "The price of each unit in this tier in the smallest currency unit, as a decimal string",
+			Format:           "decimal",
+		},
+		"actions.N.add_term.pricing_override.overwrite.tiers.N.up_to": {
+			Type:             "string",
+			ShortDescription: "The largest quantity in this tier, as a positive whole number",
+			Format:           "int64",
+		},
+		"actions.N.add_term.pricing_override.overwrite.tiers_mode": {
+			Type:             "string",
+			ShortDescription: "How Stripe uses `tiers`: `graduated` or `volume`",
+			Enum: []resource.EnumSpec{
+				{Value: "graduated"},
+				{Value: "volume"},
+			},
+		},
+		"actions.N.add_term.pricing_override.overwrite.unit_amount_decimal": {
+			Type:             "string",
+			ShortDescription: "The new price of one unit in the smallest currency unit, as a decimal string",
+			Format:           "decimal",
+		},
+		"actions.N.add_term.pricing_override.priority": {
+			Type:             "integer",
+			ShortDescription: "Decides which override wins when more than one override applies to the same term at the same time",
+		},
+		"actions.N.add_term.pricing_override.starts_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The start time",
+			Format:           "date-time",
+		},
+		"actions.N.add_term.pricing_override.starts_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the start time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.add_term.pricing_override.type": {
+			Type:             "string",
+			ShortDescription: "How the override changes the price: `multiply` or `overwrite`",
+			Enum: []resource.EnumSpec{
+				{Value: "multiply"},
+				{Value: "overwrite"},
+			},
+		},
+		"actions.N.add_term.recurring_price.ends_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The end time",
+			Format:           "date-time",
+		},
+		"actions.N.add_term.recurring_price.ends_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the end time",
+			Enum: []resource.EnumSpec{
+				{Value: "never"},
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.add_term.recurring_price.price": {
+			Type:             "string",
+			ShortDescription: "The ID of a recurring price, for example `price_123`",
+		},
+		"actions.N.add_term.recurring_price.quantity": {
+			Type:             "string",
+			ShortDescription: "The number of units, for example `\"50\"` for 50 seats",
+			Format:           "decimal",
+		},
+		"actions.N.add_term.recurring_price.starts_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The start time",
+			Format:           "date-time",
+		},
+		"actions.N.add_term.recurring_price.starts_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the start time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.add_term.scheduled_fee.bill_schedule.custom": {
+			Type:             "json",
+			ShortDescription: "The payments, from 1 to 10",
+		},
+		"actions.N.add_term.scheduled_fee.bill_schedule.custom.N.bill_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The timestamp at which the entry should be billed",
+			Format:           "date-time",
+		},
+		"actions.N.add_term.scheduled_fee.bill_schedule.custom.N.bill_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the bill time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.add_term.scheduled_fee.bill_schedule.custom.N.quantity": {
+			Type:             "string",
+			ShortDescription: "The number of units, as a decimal string",
+			Format:           "decimal",
+		},
+		"actions.N.add_term.scheduled_fee.bill_schedule.custom.N.unit_amount_decimal": {
+			Type:             "string",
+			ShortDescription: "The price of one unit in the smallest currency unit, as a decimal string",
+			Format:           "decimal",
+		},
+		"actions.N.add_term.scheduled_fee.bill_schedule.type": {
+			Type:             "string",
+			ShortDescription: "The kind of schedule",
+			Enum: []resource.EnumSpec{
+				{Value: "custom"},
+			},
+		},
+		"actions.N.add_term.scheduled_fee.product": {
+			Type:             "string",
+			ShortDescription: "The ID of the product to bill, for example `prod_123`",
+		},
+		"actions.N.add_term.scheduled_fee.service_period.ends_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The start time",
+			Format:           "date-time",
+		},
+		"actions.N.add_term.scheduled_fee.service_period.ends_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the start time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.add_term.scheduled_fee.service_period.starts_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The start time",
+			Format:           "date-time",
+		},
+		"actions.N.add_term.scheduled_fee.service_period.starts_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the start time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.add_term.type": {
+			Type:             "string",
+			ShortDescription: "The kind of term",
+			Enum: []resource.EnumSpec{
+				{Value: "pricing_override"},
+				{Value: "recurring_price"},
+				{Value: "scheduled_fee"},
+			},
+		},
+		"actions.N.remove_term.term.id": {
+			Type:             "string",
+			ShortDescription: "The ID of the term, for example `ctrm_123`",
+		},
+		"actions.N.remove_term.term.lookup_key": {
+			Type:             "string",
+			ShortDescription: "The `lookup_key` of the term, for example `seats`",
+		},
+		"actions.N.remove_term.term.type": {
+			Type:             "string",
+			ShortDescription: "How you identify the term: `id` or `lookup_key`",
+			Enum: []resource.EnumSpec{
+				{Value: "id"},
+				{Value: "lookup_key"},
+			},
+		},
+		"actions.N.type": {
+			Type:             "string",
+			ShortDescription: "The kind of change: `add_term`, `update_term`, or `remove_term`",
+			Enum: []resource.EnumSpec{
+				{Value: "add_term"},
+				{Value: "remove_term"},
+				{Value: "update_term"},
+			},
+		},
+		"actions.N.update_term.pricing_override.ends_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The end time",
+			Format:           "date-time",
+		},
+		"actions.N.update_term.pricing_override.ends_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the end time",
+			Enum: []resource.EnumSpec{
+				{Value: "never"},
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.update_term.pricing_override.starts_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The start time",
+			Format:           "date-time",
+		},
+		"actions.N.update_term.pricing_override.starts_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the start time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.update_term.recurring_price.ends_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The end time",
+			Format:           "date-time",
+		},
+		"actions.N.update_term.recurring_price.ends_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the end time",
+			Enum: []resource.EnumSpec{
+				{Value: "never"},
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.update_term.recurring_price.quantity": {
+			Type:             "string",
+			ShortDescription: "The new number of units, for example `\"60\"` for 60 seats",
+			Format:           "decimal",
+		},
+		"actions.N.update_term.recurring_price.starts_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The start time",
+			Format:           "date-time",
+		},
+		"actions.N.update_term.recurring_price.starts_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the start time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.update_term.scheduled_fee.bill_schedule.custom": {
+			Type:             "json",
+			ShortDescription: "Up to 10 payments that replace all unbilled payments",
+		},
+		"actions.N.update_term.scheduled_fee.bill_schedule.custom.N.bill_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The timestamp at which the entry should be billed",
+			Format:           "date-time",
+		},
+		"actions.N.update_term.scheduled_fee.bill_schedule.custom.N.bill_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the bill time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.update_term.scheduled_fee.bill_schedule.custom.N.quantity": {
+			Type:             "string",
+			ShortDescription: "The number of units, as a decimal string",
+			Format:           "decimal",
+		},
+		"actions.N.update_term.scheduled_fee.bill_schedule.custom.N.unit_amount_decimal": {
+			Type:             "string",
+			ShortDescription: "The price of one unit in the smallest currency unit, as a decimal string",
+			Format:           "decimal",
+		},
+		"actions.N.update_term.scheduled_fee.bill_schedule.type": {
+			Type:             "string",
+			ShortDescription: "The kind of schedule",
+			Enum: []resource.EnumSpec{
+				{Value: "custom"},
+			},
+		},
+		"actions.N.update_term.scheduled_fee.service_period.ends_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The start time",
+			Format:           "date-time",
+		},
+		"actions.N.update_term.scheduled_fee.service_period.ends_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the start time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.update_term.scheduled_fee.service_period.starts_at.timestamp": {
+			Type:             "string",
+			ShortDescription: "The start time",
+			Format:           "date-time",
+		},
+		"actions.N.update_term.scheduled_fee.service_period.starts_at.type": {
+			Type:             "string",
+			ShortDescription: "How to set the start time",
+			Enum: []resource.EnumSpec{
+				{Value: "now"},
+				{Value: "timestamp"},
+			},
+		},
+		"actions.N.update_term.term.id": {
+			Type:             "string",
+			ShortDescription: "The ID of the term, for example `ctrm_123`",
+		},
+		"actions.N.update_term.term.lookup_key": {
+			Type:             "string",
+			ShortDescription: "The `lookup_key` of the term, for example `seats`",
+		},
+		"actions.N.update_term.term.type": {
+			Type:             "string",
+			ShortDescription: "How you identify the term: `id` or `lookup_key`",
+			Enum: []resource.EnumSpec{
+				{Value: "id"},
+				{Value: "lookup_key"},
+			},
+		},
+		"billing_settings.collection_method": {
+			Type:             "string",
+			ShortDescription: "How Stripe collects payment",
+			Enum: []resource.EnumSpec{
+				{Value: "charge_automatically"},
+				{Value: "send_invoice"},
+			},
+		},
+		"billing_settings.default_payment_method": {
+			Type:             "string",
+			ShortDescription: "The ID of the payment method to charge for the contract's invoices, for example `pm_123`",
+		},
+		"billing_settings.invoice_time_until_due.interval": {
+			Type:             "string",
+			ShortDescription: "The unit of time: `day`, `week`, `month`, or `year`",
 			Enum: []resource.EnumSpec{
 				{Value: "day"},
 				{Value: "month"},
@@ -50643,367 +52128,29 @@ var V2PreviewBillingBillSettingsUpdate = resource.OperationSpec{
 				{Value: "year"},
 			},
 		},
-		"invoice.time_until_due.interval_count": {
+		"billing_settings.invoice_time_until_due.interval_count": {
 			Type:             "integer",
-			ShortDescription: "The number of interval units",
+			ShortDescription: "The number of units",
 		},
-		"invoice_rendering_template": {
+		"billing_settings.payment_method_configuration": {
 			Type:             "string",
-			ShortDescription: "The ID of the invoice rendering template to be used when generating invoices",
+			ShortDescription: "The ID of a payment method configuration, for example `pmc_123`",
 		},
-		"live_version": {
+		"billing_settings.tax.type": {
 			Type:             "string",
-			ShortDescription: "Optionally change the live version of the BillSetting",
-		},
-		"lookup_key": {
-			Type:             "string",
-			ShortDescription: "A lookup key used to retrieve settings dynamically from a static string",
-		},
-	},
-}
-
-var V2PreviewBillingCollectionSettingVersionsList = resource.OperationSpec{
-	Name:      "list",
-	Path:      "/v2/billing/collection_settings/{collection_setting_id}/versions",
-	Method:    "GET",
-	IsPreview: true,
-	Params: map[string]*resource.ParamSpec{
-		"limit": {
-			Type:             "integer",
-			ShortDescription: "Optionally set the maximum number of results per page",
-		},
-		"page": {
-			Type:             "string",
-			ShortDescription: "Opaque page token",
-		},
-	},
-}
-
-var V2PreviewBillingCollectionSettingVersionsRetrieve = resource.OperationSpec{
-	Name:      "retrieve",
-	Path:      "/v2/billing/collection_settings/{collection_setting_id}/versions/{id}",
-	Method:    "GET",
-	IsPreview: true,
-}
-
-var V2PreviewBillingCollectionSettingsCreate = resource.OperationSpec{
-	Name:      "create",
-	Path:      "/v2/billing/collection_settings",
-	Method:    "POST",
-	IsPreview: true,
-	Params: map[string]*resource.ParamSpec{
-		"collection_method": {
-			Type:             "string",
-			ShortDescription: "Either automatic, or send_invoice",
+			ShortDescription: "How Stripe calculates tax",
 			Enum: []resource.EnumSpec{
 				{Value: "automatic"},
-				{Value: "send_invoice"},
+				{Value: "off"},
 			},
 		},
-		"display_name": {
+		"contract_number": {
 			Type:             "string",
-			ShortDescription: "An optional customer-facing display name for the CollectionSetting object",
+			ShortDescription: "Your own reference number for the contract, for example `C-2026-0001`",
 		},
-		"email_delivery.payment_due.enabled": {
-			Type:             "boolean",
-			ShortDescription: "If true an email for the invoice would be generated and sent out",
-		},
-		"email_delivery.payment_due.include_payment_link": {
-			Type:             "boolean",
-			ShortDescription: "If true the payment link to hosted invoice page would be included in email and PDF of the invoice",
-		},
-		"lookup_key": {
-			Type:             "string",
-			ShortDescription: "A lookup key used to retrieve settings dynamically from a static string",
-		},
-		"payment_method_configuration": {
-			Type:             "string",
-			ShortDescription: "The ID of the PaymentMethodConfiguration object, which controls which payment methods are displayed to your customers",
-		},
-		"payment_method_options.acss_debit.mandate_options.transaction_type": {
-			Type:             "string",
-			ShortDescription: "Transaction type of the mandate",
-			Enum: []resource.EnumSpec{
-				{Value: "business"},
-				{Value: "personal"},
-			},
-		},
-		"payment_method_options.acss_debit.verification_method": {
-			Type:             "string",
-			ShortDescription: "Verification method",
-			Enum: []resource.EnumSpec{
-				{Value: "automatic"},
-				{Value: "instant"},
-				{Value: "microdeposits"},
-			},
-		},
-		"payment_method_options.bancontact.preferred_language": {
-			Type:             "string",
-			ShortDescription: "Preferred language of the Bancontact authorization page that the customer is redirected to",
-			Enum: []resource.EnumSpec{
-				{Value: "de"},
-				{Value: "en"},
-				{Value: "fr"},
-				{Value: "nl"},
-			},
-		},
-		"payment_method_options.card.mandate_options.amount": {
-			Type:             "string",
-			ShortDescription: "Amount to be charged for future payments",
-			Format:           "int64",
-		},
-		"payment_method_options.card.mandate_options.amount_type": {
-			Type:             "string",
-			ShortDescription: "The AmountType for the mandate",
-			Enum: []resource.EnumSpec{
-				{Value: "fixed"},
-				{Value: "maximum"},
-			},
-		},
-		"payment_method_options.card.mandate_options.description": {
-			Type:             "string",
-			ShortDescription: "A description of the mandate that is meant to be displayed to the customer",
-		},
-		"payment_method_options.card.network": {
-			Type:             "string",
-			ShortDescription: "Selected network to process the payment on",
-		},
-		"payment_method_options.card.request_three_d_secure": {
-			Type:             "string",
-			ShortDescription: "An advanced option 3D Secure",
-			Enum: []resource.EnumSpec{
-				{Value: "any"},
-				{Value: "automatic"},
-				{Value: "challenge"},
-			},
-		},
-		"payment_method_options.customer_balance.bank_transfer.eu_bank_transfer.country": {
-			Type:             "string",
-			ShortDescription: "The desired country code of the bank account information",
-			Enum: []resource.EnumSpec{
-				{Value: "BE"},
-				{Value: "DE"},
-				{Value: "ES"},
-				{Value: "FR"},
-				{Value: "IE"},
-				{Value: "NL"},
-			},
-		},
-		"payment_method_options.customer_balance.bank_transfer.type": {
-			Type:             "string",
-			ShortDescription: "The bank transfer type that can be used for funding",
-			Enum: []resource.EnumSpec{
-				{Value: "eu_bank_transfer"},
-				{Value: "gb_bank_transfer"},
-				{Value: "jp_bank_transfer"},
-				{Value: "mx_bank_transfer"},
-				{Value: "us_bank_transfer"},
-			},
-		},
-		"payment_method_options.customer_balance.funding_type": {
-			Type:             "string",
-			ShortDescription: "The funding method type to be used when there are not enough funds in the customer balance",
-			Enum: []resource.EnumSpec{
-				{Value: "bank_transfer"},
-			},
-		},
-		"payment_method_options.us_bank_account.financial_connections.filters.account_subcategories": {
+		"include": {
 			Type:             "array",
-			ShortDescription: "The account subcategories to use to filter for selectable accounts",
-		},
-		"payment_method_options.us_bank_account.financial_connections.permissions": {
-			Type:             "array",
-			ShortDescription: "The list of permissions to request",
-		},
-		"payment_method_options.us_bank_account.financial_connections.prefetch": {
-			Type:             "array",
-			ShortDescription: "List of data features that you would like to retrieve upon account creation",
-		},
-		"payment_method_options.us_bank_account.verification_method": {
-			Type:             "string",
-			ShortDescription: "Verification method",
-			Enum: []resource.EnumSpec{
-				{Value: "automatic"},
-				{Value: "instant"},
-				{Value: "microdeposits"},
-			},
-		},
-	},
-}
-
-var V2PreviewBillingCollectionSettingsList = resource.OperationSpec{
-	Name:      "list",
-	Path:      "/v2/billing/collection_settings",
-	Method:    "GET",
-	IsPreview: true,
-	Params: map[string]*resource.ParamSpec{
-		"limit": {
-			Type:             "integer",
-			ShortDescription: "Optionally set the maximum number of results per page",
-		},
-		"lookup_keys": {
-			Type:             "array",
-			ShortDescription: "Only return the settings with these lookup_keys, if any exist",
-		},
-		"page": {
-			Type:             "string",
-			ShortDescription: "Opaque page token",
-		},
-	},
-}
-
-var V2PreviewBillingCollectionSettingsRetrieve = resource.OperationSpec{
-	Name:      "retrieve",
-	Path:      "/v2/billing/collection_settings/{id}",
-	Method:    "GET",
-	IsPreview: true,
-}
-
-var V2PreviewBillingCollectionSettingsUpdate = resource.OperationSpec{
-	Name:      "update",
-	Path:      "/v2/billing/collection_settings/{id}",
-	Method:    "POST",
-	IsPreview: true,
-	Params: map[string]*resource.ParamSpec{
-		"collection_method": {
-			Type:             "string",
-			ShortDescription: "Either automatic, or send_invoice",
-			Enum: []resource.EnumSpec{
-				{Value: "automatic"},
-				{Value: "send_invoice"},
-			},
-		},
-		"display_name": {
-			Type:             "string",
-			ShortDescription: "An optional customer-facing display name for the CollectionSetting object",
-		},
-		"email_delivery.payment_due.enabled": {
-			Type:             "boolean",
-			ShortDescription: "If true an email for the invoice would be generated and sent out",
-		},
-		"email_delivery.payment_due.include_payment_link": {
-			Type:             "boolean",
-			ShortDescription: "If true the payment link to hosted invoice page would be included in email and PDF of the invoice",
-		},
-		"live_version": {
-			Type:             "string",
-			ShortDescription: "Optionally change the live version of the CollectionSetting",
-		},
-		"lookup_key": {
-			Type:             "string",
-			ShortDescription: "A lookup key used to retrieve settings dynamically from a static string",
-		},
-		"payment_method_configuration": {
-			Type:             "string",
-			ShortDescription: "The ID of the PaymentMethodConfiguration object, which controls which payment methods are displayed to your customers",
-		},
-		"payment_method_options.acss_debit.mandate_options.transaction_type": {
-			Type:             "string",
-			ShortDescription: "Transaction type of the mandate",
-			Enum: []resource.EnumSpec{
-				{Value: "business"},
-				{Value: "personal"},
-			},
-		},
-		"payment_method_options.acss_debit.verification_method": {
-			Type:             "string",
-			ShortDescription: "Verification method",
-			Enum: []resource.EnumSpec{
-				{Value: "automatic"},
-				{Value: "instant"},
-				{Value: "microdeposits"},
-			},
-		},
-		"payment_method_options.bancontact.preferred_language": {
-			Type:             "string",
-			ShortDescription: "Preferred language of the Bancontact authorization page that the customer is redirected to",
-			Enum: []resource.EnumSpec{
-				{Value: "de"},
-				{Value: "en"},
-				{Value: "fr"},
-				{Value: "nl"},
-			},
-		},
-		"payment_method_options.card.mandate_options.amount": {
-			Type:             "string",
-			ShortDescription: "Amount to be charged for future payments",
-			Format:           "int64",
-		},
-		"payment_method_options.card.mandate_options.amount_type": {
-			Type:             "string",
-			ShortDescription: "The AmountType for the mandate",
-			Enum: []resource.EnumSpec{
-				{Value: "fixed"},
-				{Value: "maximum"},
-			},
-		},
-		"payment_method_options.card.mandate_options.description": {
-			Type:             "string",
-			ShortDescription: "A description of the mandate that is meant to be displayed to the customer",
-		},
-		"payment_method_options.card.network": {
-			Type:             "string",
-			ShortDescription: "Selected network to process the payment on",
-		},
-		"payment_method_options.card.request_three_d_secure": {
-			Type:             "string",
-			ShortDescription: "An advanced option 3D Secure",
-			Enum: []resource.EnumSpec{
-				{Value: "any"},
-				{Value: "automatic"},
-				{Value: "challenge"},
-			},
-		},
-		"payment_method_options.customer_balance.bank_transfer.eu_bank_transfer.country": {
-			Type:             "string",
-			ShortDescription: "The desired country code of the bank account information",
-			Enum: []resource.EnumSpec{
-				{Value: "BE"},
-				{Value: "DE"},
-				{Value: "ES"},
-				{Value: "FR"},
-				{Value: "IE"},
-				{Value: "NL"},
-			},
-		},
-		"payment_method_options.customer_balance.bank_transfer.type": {
-			Type:             "string",
-			ShortDescription: "The bank transfer type that can be used for funding",
-			Enum: []resource.EnumSpec{
-				{Value: "eu_bank_transfer"},
-				{Value: "gb_bank_transfer"},
-				{Value: "jp_bank_transfer"},
-				{Value: "mx_bank_transfer"},
-				{Value: "us_bank_transfer"},
-			},
-		},
-		"payment_method_options.customer_balance.funding_type": {
-			Type:             "string",
-			ShortDescription: "The funding method type to be used when there are not enough funds in the customer balance",
-			Enum: []resource.EnumSpec{
-				{Value: "bank_transfer"},
-			},
-		},
-		"payment_method_options.us_bank_account.financial_connections.filters.account_subcategories": {
-			Type:             "array",
-			ShortDescription: "The account subcategories to use to filter for selectable accounts",
-		},
-		"payment_method_options.us_bank_account.financial_connections.permissions": {
-			Type:             "array",
-			ShortDescription: "The list of permissions to request",
-		},
-		"payment_method_options.us_bank_account.financial_connections.prefetch": {
-			Type:             "array",
-			ShortDescription: "List of data features that you would like to retrieve upon account creation",
-		},
-		"payment_method_options.us_bank_account.verification_method": {
-			Type:             "string",
-			ShortDescription: "Verification method",
-			Enum: []resource.EnumSpec{
-				{Value: "automatic"},
-				{Value: "instant"},
-				{Value: "microdeposits"},
-			},
+			ShortDescription: "Extra data to add to the response",
 		},
 	},
 }
@@ -51061,98 +52208,6 @@ var V2PreviewBillingMeterEventsCreate = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "The time of the event",
 			Format:           "date-time",
-		},
-	},
-}
-
-var V2PreviewBillingProfilesCreate = resource.OperationSpec{
-	Name:      "create",
-	Path:      "/v2/billing/profiles",
-	Method:    "POST",
-	IsPreview: true,
-	Params: map[string]*resource.ParamSpec{
-		"customer": {
-			Type:             "string",
-			ShortDescription: "The ID of the customer object",
-			Required:         true,
-		},
-		"default_payment_method": {
-			Type:             "string",
-			ShortDescription: "The ID of the payment method object",
-		},
-		"display_name": {
-			Type:             "string",
-			ShortDescription: "A customer-facing name for the billing profile",
-		},
-		"lookup_key": {
-			Type:             "string",
-			ShortDescription: "An internal key you can use to search for a particular billing profile",
-		},
-	},
-}
-
-var V2PreviewBillingProfilesList = resource.OperationSpec{
-	Name:      "list",
-	Path:      "/v2/billing/profiles",
-	Method:    "GET",
-	IsPreview: true,
-	Params: map[string]*resource.ParamSpec{
-		"customer": {
-			Type:             "string",
-			ShortDescription: "Filter billing profiles by a customer",
-		},
-		"default_payment_method": {
-			Type:             "string",
-			ShortDescription: "Filter billing profiles by a default payment method",
-		},
-		"limit": {
-			Type:             "integer",
-			ShortDescription: "Optionally set the maximum number of results per page",
-		},
-		"lookup_keys": {
-			Type:             "array",
-			ShortDescription: "Filter billing profiles by lookup keys",
-			Required:         true,
-		},
-		"page": {
-			Type:             "string",
-			ShortDescription: "Opaque page token",
-		},
-		"status": {
-			Type:             "string",
-			ShortDescription: "Filter billing profiles by status",
-			Enum: []resource.EnumSpec{
-				{Value: "active"},
-				{Value: "inactive"},
-			},
-		},
-	},
-}
-
-var V2PreviewBillingProfilesRetrieve = resource.OperationSpec{
-	Name:      "retrieve",
-	Path:      "/v2/billing/profiles/{id}",
-	Method:    "GET",
-	IsPreview: true,
-}
-
-var V2PreviewBillingProfilesUpdate = resource.OperationSpec{
-	Name:      "update",
-	Path:      "/v2/billing/profiles/{id}",
-	Method:    "POST",
-	IsPreview: true,
-	Params: map[string]*resource.ParamSpec{
-		"default_payment_method": {
-			Type:             "string",
-			ShortDescription: "The ID of the payment method object",
-		},
-		"display_name": {
-			Type:             "string",
-			ShortDescription: "A customer-facing name for the billing profile",
-		},
-		"lookup_key": {
-			Type:             "string",
-			ShortDescription: "An internal key you can use to search for a particular billing profile",
 		},
 	},
 }
@@ -51587,6 +52642,7 @@ var V2PreviewCoreAccountPersonTokensCreate = resource.OperationSpec{
 				{Value: "pl_pesel"},
 				{Value: "pt_nif"},
 				{Value: "ro_cnp"},
+				{Value: "rs_jmbg"},
 				{Value: "sa_tin"},
 				{Value: "se_pin"},
 				{Value: "sg_fin"},
@@ -52014,6 +53070,7 @@ var V2PreviewCoreAccountPersonsCreate = resource.OperationSpec{
 				{Value: "pl_pesel"},
 				{Value: "pt_nif"},
 				{Value: "ro_cnp"},
+				{Value: "rs_jmbg"},
 				{Value: "sa_tin"},
 				{Value: "se_pin"},
 				{Value: "sg_fin"},
@@ -52469,6 +53526,7 @@ var V2PreviewCoreAccountPersonsUpdate = resource.OperationSpec{
 				{Value: "pl_pesel"},
 				{Value: "pt_nif"},
 				{Value: "ro_cnp"},
+				{Value: "rs_jmbg"},
 				{Value: "sa_tin"},
 				{Value: "se_pin"},
 				{Value: "sg_fin"},
@@ -52762,7 +53820,7 @@ var V2PreviewCoreAccountTokensCreate = resource.OperationSpec{
 		},
 		"identity.business_details.annual_revenue.amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 		"identity.business_details.annual_revenue.fiscal_year_end": {
 			Type:             "string",
@@ -53044,7 +54102,7 @@ var V2PreviewCoreAccountTokensCreate = resource.OperationSpec{
 		},
 		"identity.business_details.monthly_estimated_revenue.amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 		"identity.business_details.phone": {
 			Type:             "string",
@@ -53418,6 +54476,7 @@ var V2PreviewCoreAccountTokensCreate = resource.OperationSpec{
 				{Value: "pl_pesel"},
 				{Value: "pt_nif"},
 				{Value: "ro_cnp"},
+				{Value: "rs_jmbg"},
 				{Value: "sa_tin"},
 				{Value: "se_pin"},
 				{Value: "sg_fin"},
@@ -53919,6 +54978,10 @@ var V2PreviewCoreAccountsCreate = resource.OperationSpec{
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
 		},
+		"configuration.merchant.capabilities.wero_payments.requested": {
+			Type:             "boolean",
+			ShortDescription: "To request a new Capability for an account, pass true",
+		},
 		"configuration.merchant.capabilities.zip_payments.requested": {
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
@@ -54165,6 +55228,10 @@ var V2PreviewCoreAccountsCreate = resource.OperationSpec{
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
 		},
+		"configuration.recipient.capabilities.bank_accounts.sepa_instant.requested": {
+			Type:             "boolean",
+			ShortDescription: "To request a new Capability for an account, pass true",
+		},
 		"configuration.recipient.capabilities.bank_accounts.swift.requested": {
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
@@ -54404,7 +55471,7 @@ var V2PreviewCoreAccountsCreate = resource.OperationSpec{
 		},
 		"identity.business_details.annual_revenue.amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 		"identity.business_details.annual_revenue.fiscal_year_end": {
 			Type:             "string",
@@ -54686,7 +55753,7 @@ var V2PreviewCoreAccountsCreate = resource.OperationSpec{
 		},
 		"identity.business_details.monthly_estimated_revenue.amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 		"identity.business_details.phone": {
 			Type:             "string",
@@ -55064,6 +56131,7 @@ var V2PreviewCoreAccountsCreate = resource.OperationSpec{
 				{Value: "pl_pesel"},
 				{Value: "pt_nif"},
 				{Value: "ro_cnp"},
+				{Value: "rs_jmbg"},
 				{Value: "sa_tin"},
 				{Value: "se_pin"},
 				{Value: "sg_fin"},
@@ -55237,10 +56305,54 @@ var V2PreviewCoreAccountsList = resource.OperationSpec{
 	},
 }
 
+var V2PreviewCoreAccountsReject = resource.OperationSpec{
+	Name:      "reject",
+	Path:      "/v2/core/accounts/{id}/reject",
+	Method:    "POST",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"include": {
+			Type:             "array",
+			ShortDescription: "Additional fields to include in the response",
+		},
+		"preserve_operations": {
+			Type:             "array",
+			ShortDescription: "Operations that remain unaffected by the rejection",
+		},
+		"reason": {
+			Type:             "string",
+			ShortDescription: "The reason for rejecting the Account",
+			Required:         true,
+			Enum: []resource.EnumSpec{
+				{Value: "credit"},
+				{Value: "fraud_no_intent_to_fulfill"},
+				{Value: "fraud_other"},
+				{Value: "fraud_payment_method_casher"},
+				{Value: "fraud_payment_method_tester"},
+				{Value: "other"},
+				{Value: "terms_of_service"},
+			},
+		},
+	},
+}
+
 var V2PreviewCoreAccountsRetrieve = resource.OperationSpec{
 	Name:      "retrieve",
 	Path:      "/v2/core/accounts/{id}",
 	Method:    "GET",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"include": {
+			Type:             "array",
+			ShortDescription: "Additional fields to include in the response",
+		},
+	},
+}
+
+var V2PreviewCoreAccountsUnreject = resource.OperationSpec{
+	Name:      "unreject",
+	Path:      "/v2/core/accounts/{id}/unreject",
+	Method:    "POST",
 	IsPreview: true,
 	Params: map[string]*resource.ParamSpec{
 		"include": {
@@ -55608,6 +56720,10 @@ var V2PreviewCoreAccountsUpdate = resource.OperationSpec{
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
 		},
+		"configuration.merchant.capabilities.wero_payments.requested": {
+			Type:             "boolean",
+			ShortDescription: "To request a new Capability for an account, pass true",
+		},
 		"configuration.merchant.capabilities.zip_payments.requested": {
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
@@ -55859,6 +56975,10 @@ var V2PreviewCoreAccountsUpdate = resource.OperationSpec{
 			ShortDescription: "To request a new Capability for an account, pass true",
 		},
 		"configuration.recipient.capabilities.bank_accounts.sepa.requested": {
+			Type:             "boolean",
+			ShortDescription: "To request a new Capability for an account, pass true",
+		},
+		"configuration.recipient.capabilities.bank_accounts.sepa_instant.requested": {
 			Type:             "boolean",
 			ShortDescription: "To request a new Capability for an account, pass true",
 		},
@@ -56114,7 +57234,7 @@ var V2PreviewCoreAccountsUpdate = resource.OperationSpec{
 		},
 		"identity.business_details.annual_revenue.amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 		"identity.business_details.annual_revenue.fiscal_year_end": {
 			Type:             "string",
@@ -56396,7 +57516,7 @@ var V2PreviewCoreAccountsUpdate = resource.OperationSpec{
 		},
 		"identity.business_details.monthly_estimated_revenue.amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 		"identity.business_details.phone": {
 			Type:             "string",
@@ -56774,6 +57894,7 @@ var V2PreviewCoreAccountsUpdate = resource.OperationSpec{
 				{Value: "pl_pesel"},
 				{Value: "pt_nif"},
 				{Value: "ro_cnp"},
+				{Value: "rs_jmbg"},
 				{Value: "sa_tin"},
 				{Value: "se_pin"},
 				{Value: "sg_fin"},
@@ -57031,7 +58152,7 @@ var V2PreviewCoreBatchJobsCreate = resource.OperationSpec{
 		},
 		"skip_validation": {
 			Type:             "boolean",
-			ShortDescription: "Allows the user to skip validation",
+			ShortDescription: "Set to `false` to have Stripe validate your input file before executing any requests",
 			Required:         true,
 		},
 	},
@@ -57179,6 +58300,14 @@ var V2PreviewCoreEventDestinationsCreate = resource.OperationSpec{
 		"snapshot_api_version": {
 			Type:             "string",
 			ShortDescription: "For snapshot events only, the Stripe API version used to render event objects; do not provide this for thin events",
+		},
+		"status": {
+			Type:             "string",
+			ShortDescription: "The initial status of the destination",
+			Enum: []resource.EnumSpec{
+				{Value: "disabled"},
+				{Value: "enabled"},
+			},
 		},
 		"type": {
 			Type:             "string",
@@ -57920,6 +59049,83 @@ var V2PreviewMoneyManagementAdjustmentsRetrieve = resource.OperationSpec{
 	IsPreview: true,
 }
 
+var V2PreviewMoneyManagementCurrencyConversionsCreate = resource.OperationSpec{
+	Name:      "create",
+	Path:      "/v2/money_management/currency_conversions",
+	Method:    "POST",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"balance_type": {
+			Type:             "string",
+			ShortDescription: "The type of balance to use for the conversion",
+			Enum: []resource.EnumSpec{
+				{Value: "financial_account"},
+				{Value: "payments"},
+			},
+		},
+		"financial_account": {
+			Type:             "string",
+			ShortDescription: "The ID of the Financial Account in which the Currency Conversion should be created",
+		},
+		"from.amount.currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter [ISO currency code](https://www.iso.org/iso-4217-currency-codes.html), in lowercase",
+		},
+		"from.amount.value": {
+			Type:             "integer",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+		},
+		"from.currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter [ISO currency code](https://www.iso.org/iso-4217-currency-codes.html), in lowercase",
+		},
+		"fx_quote": {
+			Type:             "string",
+			ShortDescription: "The ID of the [FX Quote](https://docs.stripe.com/api/fx_quotes) to use to lock the exchange rate",
+		},
+		"to.amount.currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter [ISO currency code](https://www.iso.org/iso-4217-currency-codes.html), in lowercase",
+		},
+		"to.amount.value": {
+			Type:             "integer",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+		},
+		"to.currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter [ISO currency code](https://www.iso.org/iso-4217-currency-codes.html), in lowercase",
+		},
+	},
+}
+
+var V2PreviewMoneyManagementCurrencyConversionsList = resource.OperationSpec{
+	Name:      "list",
+	Path:      "/v2/money_management/currency_conversions",
+	Method:    "GET",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"financial_account": {
+			Type:             "string",
+			ShortDescription: "The ID of the Financial Account for which conversions should be listed",
+		},
+		"limit": {
+			Type:             "integer",
+			ShortDescription: "The maximum number of Currency Conversions to return",
+		},
+		"page": {
+			Type:             "string",
+			ShortDescription: "The page token",
+		},
+	},
+}
+
+var V2PreviewMoneyManagementCurrencyConversionsRetrieve = resource.OperationSpec{
+	Name:      "retrieve",
+	Path:      "/v2/money_management/currency_conversions/{id}",
+	Method:    "GET",
+	IsPreview: true,
+}
+
 var V2PreviewMoneyManagementFinancialAccountsClose = resource.OperationSpec{
 	Name:      "close",
 	Path:      "/v2/money_management/financial_accounts/{id}/close",
@@ -58010,6 +59216,26 @@ var V2PreviewMoneyManagementFinancialAccountsUpdate = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "A descriptive name for the FinancialAccount, up to 50 characters long",
 		},
+		"flow_settings.received_debits.ach.enabled": {
+			Type:             "boolean",
+			ShortDescription: "Whether ACH received debits are enabled",
+		},
+		"flow_settings.received_debits.ach.mandate_behavior": {
+			Type:             "string",
+			ShortDescription: "Whether ACH debits need a matching active SpendingMandate",
+			Enum: []resource.EnumSpec{
+				{Value: "optional"},
+				{Value: "required"},
+			},
+		},
+		"flow_settings.received_debits.ach.transaction_limit.currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter [ISO currency code](https://www.iso.org/iso-4217-currency-codes.html), in lowercase",
+		},
+		"flow_settings.received_debits.ach.transaction_limit.value": {
+			Type:             "integer",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+		},
 	},
 }
 
@@ -58026,7 +59252,7 @@ var V2PreviewMoneyManagementFinancialAddressCreditSimulationsTestHelpersCredit =
 		},
 		"amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 			Required:         true,
 		},
 		"network": {
@@ -58042,6 +59268,41 @@ var V2PreviewMoneyManagementFinancialAddressCreditSimulationsTestHelpersCredit =
 				{Value: "sepa"},
 				{Value: "wire"},
 			},
+		},
+		"statement_descriptor": {
+			Type:             "string",
+			ShortDescription: "String explaining funds flow",
+		},
+	},
+}
+
+var V2PreviewMoneyManagementFinancialAddressDebitSimulationsTestHelpersDebit = resource.OperationSpec{
+	Name:      "debit",
+	Path:      "/v2/money_management/test_helpers/financial_addresses/{id}/debit",
+	Method:    "POST",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"amount.currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter [ISO currency code](https://www.iso.org/iso-4217-currency-codes.html), in lowercase",
+			Required:         true,
+		},
+		"amount.value": {
+			Type:             "integer",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			Required:         true,
+		},
+		"network": {
+			Type:             "string",
+			ShortDescription: "The network to use in simulating the funds flow",
+			Required:         true,
+			Enum: []resource.EnumSpec{
+				{Value: "ach"},
+			},
+		},
+		"network_details.ach.originator_company_id": {
+			Type:             "string",
+			ShortDescription: "The ACH company ID of the originator of the simulated debit",
 		},
 		"statement_descriptor": {
 			Type:             "string",
@@ -58133,7 +59394,7 @@ var V2PreviewMoneyManagementInboundTransfersCreate = resource.OperationSpec{
 		},
 		"amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 			Required:         true,
 		},
 		"description": {
@@ -58219,7 +59480,7 @@ var V2PreviewMoneyManagementOutboundPaymentQuotesCreate = resource.OperationSpec
 		},
 		"amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 			Required:         true,
 		},
 		"delivery_options.bank_account": {
@@ -58303,7 +59564,7 @@ var V2PreviewMoneyManagementOutboundPaymentsCreate = resource.OperationSpec{
 		},
 		"amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 			Required:         true,
 		},
 		"delivery_options.bank_account": {
@@ -58564,6 +59825,27 @@ var V2PreviewMoneyManagementOutboundSetupIntentsCreate = resource.OperationSpec{
 	},
 }
 
+var V2PreviewMoneyManagementOutboundSetupIntentsCreateFromFinancialConnections = resource.OperationSpec{
+	Name:      "create_from_financial_connections",
+	Path:      "/v2/money_management/outbound_setup_intents/create_from_financial_connections",
+	Method:    "POST",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"financial_connections_account": {
+			Type:             "string",
+			ShortDescription: "Used to create a US Bank Account directly from a Financial Connections Account",
+		},
+		"usage_intent": {
+			Type:             "string",
+			ShortDescription: "Specify which type of outbound money movement this credential should be set up for (payment | transfer)",
+			Enum: []resource.EnumSpec{
+				{Value: "payment"},
+				{Value: "transfer"},
+			},
+		},
+	},
+}
+
 var V2PreviewMoneyManagementOutboundSetupIntentsList = resource.OperationSpec{
 	Name:      "list",
 	Path:      "/v2/money_management/outbound_setup_intents",
@@ -58681,7 +59963,7 @@ var V2PreviewMoneyManagementOutboundTransfersCreate = resource.OperationSpec{
 		},
 		"amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 			Required:         true,
 		},
 		"delivery_options.bank_account": {
@@ -58807,7 +60089,7 @@ var V2PreviewMoneyManagementPayoutIntentsCreate = resource.OperationSpec{
 		},
 		"amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 			Required:         true,
 		},
 		"confirmation_method": {
@@ -59124,6 +60406,10 @@ var V2PreviewMoneyManagementReceivedDebitsList = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "The page token",
 		},
+		"spending_mandate": {
+			Type:             "string",
+			ShortDescription: "Filter by the SpendingMandate ID",
+		},
 	},
 }
 
@@ -59191,6 +60477,119 @@ var V2PreviewMoneyManagementRecipientVerificationsTestHelpersRecipientVerificati
 		"recipient": {
 			Type:             "string",
 			ShortDescription: "ID of the recipient account",
+		},
+	},
+}
+
+var V2PreviewMoneyManagementSpendingMandatesCancel = resource.OperationSpec{
+	Name:      "cancel",
+	Path:      "/v2/money_management/spending_mandates/{id}/cancel",
+	Method:    "POST",
+	IsPreview: true,
+}
+
+var V2PreviewMoneyManagementSpendingMandatesCreate = resource.OperationSpec{
+	Name:      "create",
+	Path:      "/v2/money_management/spending_mandates",
+	Method:    "POST",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"bank_transfer.account_holder_name": {
+			Type:             "string",
+			ShortDescription: "Display name for the authorized originator",
+		},
+		"bank_transfer.ach.originator_company_id": {
+			Type:             "string",
+			ShortDescription: "ACH Company ID identifying the authorized originator",
+		},
+		"bank_transfer.ach.transaction_limit.currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter [ISO currency code](https://www.iso.org/iso-4217-currency-codes.html), in lowercase",
+		},
+		"bank_transfer.ach.transaction_limit.value": {
+			Type:             "integer",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+		},
+		"bank_transfer.financial_address": {
+			Type:             "string",
+			ShortDescription: "An active US Financial Address belonging to the Financial Account",
+		},
+		"bank_transfer.network": {
+			Type:             "string",
+			ShortDescription: "The bank transfer network",
+			Enum: []resource.EnumSpec{
+				{Value: "ach"},
+			},
+		},
+		"financial_account": {
+			Type:             "string",
+			ShortDescription: "The Financial Account to authorize debits against",
+			Required:         true,
+		},
+		"type": {
+			Type:             "string",
+			ShortDescription: "The mandate type",
+			Required:         true,
+			Enum: []resource.EnumSpec{
+				{Value: "bank_transfer"},
+			},
+		},
+	},
+}
+
+var V2PreviewMoneyManagementSpendingMandatesList = resource.OperationSpec{
+	Name:      "list",
+	Path:      "/v2/money_management/spending_mandates",
+	Method:    "GET",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"financial_account": {
+			Type:             "string",
+			ShortDescription: "The ID of the FinancialAccount to filter by",
+		},
+		"limit": {
+			Type:             "integer",
+			ShortDescription: "The page limit",
+		},
+		"page": {
+			Type:             "string",
+			ShortDescription: "The page token",
+		},
+		"statuses": {
+			Type:             "array",
+			ShortDescription: "Filter by mandate status",
+		},
+	},
+}
+
+var V2PreviewMoneyManagementSpendingMandatesRetrieve = resource.OperationSpec{
+	Name:      "retrieve",
+	Path:      "/v2/money_management/spending_mandates/{id}",
+	Method:    "GET",
+	IsPreview: true,
+}
+
+var V2PreviewMoneyManagementSpendingMandatesUpdate = resource.OperationSpec{
+	Name:      "update",
+	Path:      "/v2/money_management/spending_mandates/{id}",
+	Method:    "POST",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"bank_transfer.account_holder_name": {
+			Type:             "string",
+			ShortDescription: "Display name for the authorized originator, up to 50 characters long",
+		},
+		"bank_transfer.ach.originator_company_id": {
+			Type:             "string",
+			ShortDescription: "ACH Company ID identifying the authorized originator",
+		},
+		"bank_transfer.ach.transaction_limit.currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter [ISO currency code](https://www.iso.org/iso-4217-currency-codes.html), in lowercase",
+		},
+		"bank_transfer.ach.transaction_limit.value": {
+			Type:             "integer",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 		},
 	},
 }
@@ -59385,6 +60784,206 @@ var V2PreviewOrchestratedCommerceAgreementsTerminate = resource.OperationSpec{
 	IsPreview: true,
 }
 
+var V2PreviewPaymentsOffSessionPaymentsCancel = resource.OperationSpec{
+	Name:      "cancel",
+	Path:      "/v2/payments/off_session_payments/{id}/cancel",
+	Method:    "POST",
+	IsPreview: true,
+}
+
+var V2PreviewPaymentsOffSessionPaymentsCreate = resource.OperationSpec{
+	Name:      "create",
+	Path:      "/v2/payments/off_session_payments",
+	Method:    "POST",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"automatic_tax.enabled": {
+			Type:             "boolean",
+			ShortDescription: "Whether to automatically calculate taxes for this OffSessionPayment",
+		},
+		"currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter ISO currency code, in lowercase",
+		},
+		"customer": {
+			Type:             "string",
+			ShortDescription: "ID of the Customer to which this OffSessionPayment belongs",
+		},
+		"customer_account": {
+			Type:             "string",
+			ShortDescription: "ID of the Account representing the customer to which this OffSessionPayment belongs",
+		},
+		"description": {
+			Type:             "string",
+			ShortDescription: "An arbitrary string attached to the object",
+		},
+		"items": {
+			Type:             "json",
+			ShortDescription: "A list of items the customer will purchase",
+		},
+		"items.N.one_time_price.description": {
+			Type:             "string",
+			ShortDescription: "A description of this item group",
+		},
+		"items.N.one_time_price.items": {
+			Type:             "json",
+			ShortDescription: "The list of one-time prices and quantities the customer will purchase",
+		},
+		"items.N.one_time_price.items.N.price": {
+			Type:             "string",
+			ShortDescription: "The ID of an existing one-time [Price](https://docs.stripe.com/api/prices)",
+		},
+		"items.N.one_time_price.items.N.price_data.product": {
+			Type:             "string",
+			ShortDescription: "The ID of the [Product](https://docs.stripe.com/api/products) that this\n[Price](https://docs.stripe.com/api/prices) will belong to",
+		},
+		"items.N.one_time_price.items.N.price_data.product_data.description": {
+			Type:             "string",
+			ShortDescription: "The product's description, meant to be displayable to the customer",
+		},
+		"items.N.one_time_price.items.N.price_data.product_data.images": {
+			Type:             "array",
+			ShortDescription: "A list of URLs of images for this product, meant to be displayable to the customer",
+		},
+		"items.N.one_time_price.items.N.price_data.product_data.name": {
+			Type:             "string",
+			ShortDescription: "The product's name, meant to be displayable to the customer",
+		},
+		"items.N.one_time_price.items.N.price_data.product_data.tax_details.performance_location": {
+			Type:             "string",
+			ShortDescription: "A tax location ID",
+		},
+		"items.N.one_time_price.items.N.price_data.product_data.tax_details.tax_code": {
+			Type:             "string",
+			ShortDescription: "A [tax code](https://docs.stripe.com/tax/tax-categories) ID",
+		},
+		"items.N.one_time_price.items.N.price_data.product_data.unit_label": {
+			Type:             "string",
+			ShortDescription: "A label that represents units of this product, such as seats or licenses",
+		},
+		"items.N.one_time_price.items.N.price_data.tax_behavior": {
+			Type:             "string",
+			ShortDescription: "Specifies whether the price is considered inclusive of taxes or exclusive of taxes",
+			Enum: []resource.EnumSpec{
+				{Value: "exclusive"},
+				{Value: "inclusive"},
+				{Value: "unspecified"},
+			},
+		},
+		"items.N.one_time_price.items.N.price_data.unit_amount.currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter [ISO currency code](https://www.iso.org/iso-4217-currency-codes.html), in lowercase",
+		},
+		"items.N.one_time_price.items.N.price_data.unit_amount.value": {
+			Type:             "integer",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+		},
+		"items.N.one_time_price.items.N.quantity": {
+			Type:             "integer",
+			ShortDescription: "Quantity for this item",
+		},
+		"items.N.type": {
+			Type:             "string",
+			ShortDescription: "The type of item",
+			Enum: []resource.EnumSpec{
+				{Value: "one_time_price"},
+			},
+		},
+		"payment_method": {
+			Type:             "string",
+			ShortDescription: "ID of the payment method used in this OffSessionPayment",
+		},
+		"payment_method_options.card.stored_credential_usage": {
+			Type:             "string",
+			ShortDescription: "Indicates whether the saved card is used for a recurring or unscheduled payment",
+			Enum: []resource.EnumSpec{
+				{Value: "recurring"},
+				{Value: "unscheduled"},
+			},
+		},
+		"raw_amount.amount.currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter [ISO currency code](https://www.iso.org/iso-4217-currency-codes.html), in lowercase",
+		},
+		"raw_amount.amount.value": {
+			Type:             "integer",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+		},
+		"retries.enabled": {
+			Type:             "boolean",
+			ShortDescription: "Whether Stripe should retry failed payment attempts",
+			Required:         true,
+		},
+		"statement_descriptor": {
+			Type:             "string",
+			ShortDescription: "Text that appears on the customer's statement as the statement descriptor for a\nnon-card charge",
+		},
+		"statement_descriptor_suffix": {
+			Type:             "string",
+			ShortDescription: "Provides information about a card charge",
+		},
+		"target_date": {
+			Type:             "string",
+			ShortDescription: "Provides a way to schedule deferred payments for cards and debits, in YYYY-MM-DD format",
+		},
+		"test_clock": {
+			Type:             "string",
+			ShortDescription: "Test clock that can be used to advance the retry attempts in a sandbox",
+		},
+	},
+}
+
+var V2PreviewPaymentsOffSessionPaymentsList = resource.OperationSpec{
+	Name:      "list",
+	Path:      "/v2/payments/off_session_payments",
+	Method:    "GET",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"limit": {
+			Type:             "integer",
+			ShortDescription: "The page size limit",
+		},
+		"page": {
+			Type:             "string",
+			ShortDescription: "The pagination token",
+		},
+	},
+}
+
+var V2PreviewPaymentsOffSessionPaymentsPause = resource.OperationSpec{
+	Name:      "pause",
+	Path:      "/v2/payments/off_session_payments/{id}/pause",
+	Method:    "POST",
+	IsPreview: true,
+}
+
+var V2PreviewPaymentsOffSessionPaymentsResume = resource.OperationSpec{
+	Name:      "resume",
+	Path:      "/v2/payments/off_session_payments/{id}/resume",
+	Method:    "POST",
+	IsPreview: true,
+}
+
+var V2PreviewPaymentsOffSessionPaymentsRetrieve = resource.OperationSpec{
+	Name:      "retrieve",
+	Path:      "/v2/payments/off_session_payments/{id}",
+	Method:    "GET",
+	IsPreview: true,
+}
+
+var V2PreviewPaymentsOffSessionPaymentsUpdate = resource.OperationSpec{
+	Name:      "update",
+	Path:      "/v2/payments/off_session_payments/{id}",
+	Method:    "POST",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"description": {
+			Type:             "string",
+			ShortDescription: "An arbitrary string attached to the payment",
+		},
+	},
+}
+
 var V2PreviewSignalsAccountActivitysCreate = resource.OperationSpec{
 	Name:      "create",
 	Path:      "/v2/signals/account_activities",
@@ -59414,10 +61013,6 @@ var V2PreviewSignalsAccountActivitysCreate = resource.OperationSpec{
 		"account_details.data.defaults.profile.product_description": {
 			Type:             "string",
 			ShortDescription: "Description of the account's product or service",
-		},
-		"account_details.data.identity.business_details.registered_name": {
-			Type:             "string",
-			ShortDescription: "Registered business name",
 		},
 		"account_evaluation": {
 			Type:             "string",
@@ -59555,12 +61150,10 @@ var V2PreviewSignalsAccountEvaluationsCreate = resource.OperationSpec{
 		},
 		"account_activity_details.data.type": {
 			Type:             "string",
-			ShortDescription: "The type of activity",
+			ShortDescription: "The type of activity reported inline",
 			Enum: []resource.EnumSpec{
 				{Value: "login_attempt"},
-				{Value: "login_decision"},
 				{Value: "registration_attempt"},
-				{Value: "registration_decision"},
 			},
 		},
 		"account_details.account": {
@@ -59620,6 +61213,30 @@ var V2PreviewSignalsAccountSignalsList = resource.OperationSpec{
 			Type:             "string",
 			ShortDescription: "The v1 customer ID of the account, for users not yet migrated to v2/accounts",
 		},
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Only return signals created after this RFC 3339 timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Only return signals created at or after this RFC 3339 timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Only return signals created before this RFC 3339 timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Only return signals created at or before this RFC 3339 timestamp",
+			Format:           "date-time",
+		},
+		"latest_per_type": {
+			Type:             "boolean",
+			ShortDescription: "Whether to return only the latest matching signal for each requested type",
+		},
 		"limit": {
 			Type:             "integer",
 			ShortDescription: "Maximum number of results to return per page",
@@ -59656,7 +61273,7 @@ var V2PreviewTestHelpersMoneyManagementsFinancialAddressCreditSimulationsCredit 
 		},
 		"amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 			Required:         true,
 		},
 		"network": {
@@ -59672,6 +61289,41 @@ var V2PreviewTestHelpersMoneyManagementsFinancialAddressCreditSimulationsCredit 
 				{Value: "sepa"},
 				{Value: "wire"},
 			},
+		},
+		"statement_descriptor": {
+			Type:             "string",
+			ShortDescription: "String explaining funds flow",
+		},
+	},
+}
+
+var V2PreviewTestHelpersMoneyManagementsFinancialAddressDebitSimulationsDebit = resource.OperationSpec{
+	Name:      "debit",
+	Path:      "/v2/money_management/test_helpers/financial_addresses/{id}/debit",
+	Method:    "POST",
+	IsPreview: true,
+	Params: map[string]*resource.ParamSpec{
+		"amount.currency": {
+			Type:             "string",
+			ShortDescription: "Three-letter [ISO currency code](https://www.iso.org/iso-4217-currency-codes.html), in lowercase",
+			Required:         true,
+		},
+		"amount.value": {
+			Type:             "integer",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			Required:         true,
+		},
+		"network": {
+			Type:             "string",
+			ShortDescription: "The network to use in simulating the funds flow",
+			Required:         true,
+			Enum: []resource.EnumSpec{
+				{Value: "ach"},
+			},
+		},
+		"network_details.ach.originator_company_id": {
+			Type:             "string",
+			ShortDescription: "The ACH company ID of the originator of the simulated debit",
 		},
 		"statement_descriptor": {
 			Type:             "string",
@@ -59716,6 +61368,275 @@ var V2PreviewTestHelpersMoneyManagementsRecipientVerificationsRecipientVerificat
 	},
 }
 
+var V2SignalsAccountActivitysCreate = resource.OperationSpec{
+	Name:   "create",
+	Path:   "/v2/signals/account_activities",
+	Method: "POST",
+	Params: map[string]*resource.ParamSpec{
+		"account_details.account": {
+			Type:             "string",
+			ShortDescription: "The v2 account ID of the account",
+		},
+		"account_details.customer": {
+			Type:             "string",
+			ShortDescription: "The v1 customer ID of the account, for users not yet migrated to v2 accounts",
+		},
+		"account_details.data.contact_email": {
+			Type:             "string",
+			ShortDescription: "The account's contact email",
+		},
+		"account_details.data.defaults.profile.business_url": {
+			Type:             "string",
+			ShortDescription: "The business URL",
+		},
+		"account_details.data.defaults.profile.doing_business_as": {
+			Type:             "string",
+			ShortDescription: "Doing business as (DBA) name",
+		},
+		"account_details.data.defaults.profile.product_description": {
+			Type:             "string",
+			ShortDescription: "Description of the account's product or service",
+		},
+		"account_evaluation": {
+			Type:             "string",
+			ShortDescription: "The account evaluation this activity is associated with, when applicable",
+		},
+		"login_attempt.client_details.data.ip": {
+			Type:             "string",
+			ShortDescription: "The IP address associated with the activity",
+		},
+		"login_attempt.client_details.data.referrer": {
+			Type:             "string",
+			ShortDescription: "The referrer associated with the activity",
+		},
+		"login_attempt.client_details.data.user_agent": {
+			Type:             "string",
+			ShortDescription: "The user agent associated with the activity",
+		},
+		"login_attempt.client_details.radar_session": {
+			Type:             "string",
+			ShortDescription: "The Radar session ID capturing client details for the activity",
+		},
+		"login_decision.status": {
+			Type:             "string",
+			ShortDescription: "The action the merchant took following the evaluation",
+			Enum: []resource.EnumSpec{
+				{Value: "allowed"},
+				{Value: "blocked"},
+				{Value: "restricted"},
+			},
+		},
+		"occurred_at": {
+			Type:             "string",
+			ShortDescription: "Timestamp at which the activity occurred",
+			Format:           "date-time",
+		},
+		"registration_attempt.client_details.data.ip": {
+			Type:             "string",
+			ShortDescription: "The IP address associated with the activity",
+		},
+		"registration_attempt.client_details.data.referrer": {
+			Type:             "string",
+			ShortDescription: "The referrer associated with the activity",
+		},
+		"registration_attempt.client_details.data.user_agent": {
+			Type:             "string",
+			ShortDescription: "The user agent associated with the activity",
+		},
+		"registration_attempt.client_details.radar_session": {
+			Type:             "string",
+			ShortDescription: "The Radar session ID capturing client details for the activity",
+		},
+		"registration_decision.status": {
+			Type:             "string",
+			ShortDescription: "The action the merchant took following the evaluation",
+			Enum: []resource.EnumSpec{
+				{Value: "allowed"},
+				{Value: "blocked"},
+				{Value: "restricted"},
+			},
+		},
+		"type": {
+			Type:             "string",
+			ShortDescription: "The type of activity",
+			Required:         true,
+			Enum: []resource.EnumSpec{
+				{Value: "login_attempt"},
+				{Value: "login_decision"},
+				{Value: "registration_attempt"},
+				{Value: "registration_decision"},
+			},
+		},
+	},
+}
+
+var V2SignalsAccountActivitysDelete = resource.OperationSpec{
+	Name:   "delete",
+	Path:   "/v2/signals/account_activities/{id}",
+	Method: "DELETE",
+}
+
+var V2SignalsAccountActivitysRetrieve = resource.OperationSpec{
+	Name:   "retrieve",
+	Path:   "/v2/signals/account_activities/{id}",
+	Method: "GET",
+}
+
+var V2SignalsAccountEvaluationsCreate = resource.OperationSpec{
+	Name:   "create",
+	Path:   "/v2/signals/account_evaluations",
+	Method: "POST",
+	Params: map[string]*resource.ParamSpec{
+		"account_activity_details.account_activity": {
+			Type:             "string",
+			ShortDescription: "The ID of an existing account activity to associate with the evaluation",
+		},
+		"account_activity_details.data.login_attempt.client_details.data.ip": {
+			Type:             "string",
+			ShortDescription: "The IP address associated with the activity",
+		},
+		"account_activity_details.data.login_attempt.client_details.data.referrer": {
+			Type:             "string",
+			ShortDescription: "The referrer associated with the activity",
+		},
+		"account_activity_details.data.login_attempt.client_details.data.user_agent": {
+			Type:             "string",
+			ShortDescription: "The user agent associated with the activity",
+		},
+		"account_activity_details.data.login_attempt.client_details.radar_session": {
+			Type:             "string",
+			ShortDescription: "The Radar session ID capturing client details for the activity",
+		},
+		"account_activity_details.data.occurred_at": {
+			Type:             "string",
+			ShortDescription: "Timestamp at which the activity occurred",
+			Format:           "date-time",
+		},
+		"account_activity_details.data.registration_attempt.client_details.data.ip": {
+			Type:             "string",
+			ShortDescription: "The IP address associated with the activity",
+		},
+		"account_activity_details.data.registration_attempt.client_details.data.referrer": {
+			Type:             "string",
+			ShortDescription: "The referrer associated with the activity",
+		},
+		"account_activity_details.data.registration_attempt.client_details.data.user_agent": {
+			Type:             "string",
+			ShortDescription: "The user agent associated with the activity",
+		},
+		"account_activity_details.data.registration_attempt.client_details.radar_session": {
+			Type:             "string",
+			ShortDescription: "The Radar session ID capturing client details for the activity",
+		},
+		"account_activity_details.data.type": {
+			Type:             "string",
+			ShortDescription: "The type of activity reported inline",
+			Enum: []resource.EnumSpec{
+				{Value: "login_attempt"},
+				{Value: "registration_attempt"},
+			},
+		},
+		"account_details.account": {
+			Type:             "string",
+			ShortDescription: "The v2 account ID of the account",
+		},
+		"account_details.customer": {
+			Type:             "string",
+			ShortDescription: "The v1 customer ID of the account, for users not yet migrated to v2 accounts",
+		},
+		"account_details.data.contact_email": {
+			Type:             "string",
+			ShortDescription: "The account's contact email",
+		},
+		"account_details.data.defaults.profile.business_url": {
+			Type:             "string",
+			ShortDescription: "The business URL",
+		},
+		"account_details.data.defaults.profile.doing_business_as": {
+			Type:             "string",
+			ShortDescription: "Doing business as (DBA) name",
+		},
+		"account_details.data.defaults.profile.product_description": {
+			Type:             "string",
+			ShortDescription: "Description of the account's product or service",
+		},
+		"account_details.data.identity.business_details.registered_name": {
+			Type:             "string",
+			ShortDescription: "Registered business name",
+		},
+		"requested_signals": {
+			Type:             "array",
+			ShortDescription: "List of signals to evaluate",
+			Required:         true,
+		},
+	},
+}
+
+var V2SignalsAccountEvaluationsRetrieve = resource.OperationSpec{
+	Name:   "retrieve",
+	Path:   "/v2/signals/account_evaluations/{id}",
+	Method: "GET",
+}
+
+var V2SignalsAccountSignalsList = resource.OperationSpec{
+	Name:   "list",
+	Path:   "/v2/signals/account_signals",
+	Method: "GET",
+	Params: map[string]*resource.ParamSpec{
+		"account_details.account": {
+			Type:             "string",
+			ShortDescription: "The v2 account ID of the account",
+		},
+		"account_details.customer": {
+			Type:             "string",
+			ShortDescription: "The v1 customer ID of the account, for users not yet migrated to v2/accounts",
+		},
+		"created.gt": {
+			Type:             "string",
+			ShortDescription: "Only return signals created after this RFC 3339 timestamp",
+			Format:           "date-time",
+		},
+		"created.gte": {
+			Type:             "string",
+			ShortDescription: "Only return signals created at or after this RFC 3339 timestamp",
+			Format:           "date-time",
+		},
+		"created.lt": {
+			Type:             "string",
+			ShortDescription: "Only return signals created before this RFC 3339 timestamp",
+			Format:           "date-time",
+		},
+		"created.lte": {
+			Type:             "string",
+			ShortDescription: "Only return signals created at or before this RFC 3339 timestamp",
+			Format:           "date-time",
+		},
+		"latest_per_type": {
+			Type:             "boolean",
+			ShortDescription: "Whether to return only the latest matching signal for each requested type",
+		},
+		"limit": {
+			Type:             "integer",
+			ShortDescription: "Maximum number of results to return per page",
+		},
+		"page": {
+			Type:             "string",
+			ShortDescription: "Opaque page token for pagination",
+		},
+		"type": {
+			Type:             "array",
+			ShortDescription: "Signal types to filter by",
+			Required:         true,
+		},
+	},
+}
+
+var V2SignalsAccountSignalsRetrieve = resource.OperationSpec{
+	Name:   "retrieve",
+	Path:   "/v2/signals/account_signals/{id}",
+	Method: "GET",
+}
+
 var V2TestHelpersMoneyManagementsFinancialAddressCreditSimulationsCredit = resource.OperationSpec{
 	Name:   "credit",
 	Path:   "/v2/money_management/test_helpers/financial_addresses/{id}/credit",
@@ -59728,7 +61649,7 @@ var V2TestHelpersMoneyManagementsFinancialAddressCreditSimulationsCredit = resou
 		},
 		"amount.value": {
 			Type:             "integer",
-			ShortDescription: "A non-negative integer representing how much to charge in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
+			ShortDescription: "An integer amount in the [smallest currency unit](https://docs.stripe.com/currencies#minor-units)",
 			Required:         true,
 		},
 		"network": {
