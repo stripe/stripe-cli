@@ -18,7 +18,8 @@
     "provenance": true
   },
   "scripts": {
-    "postinstall": "node scripts/postinstall.js"
+    "postinstall": "node scripts/postinstall.js",
+    "prepack": "node scripts/copy-installers.js"
   },
   "optionalDependencies": {
     "@stripe/cli-darwin-arm64": "1.42.1",
@@ -33,6 +34,10 @@
   "files": [
     "bin/shim.js",
     "scripts/postinstall.js",
+    "scripts/setup.js",
+    "scripts/copy-installers.js",
+    "scripts/install.sh",
+    "scripts/install.ps1",
     "platforms.json",
     "resolve-platform.js"
   ]

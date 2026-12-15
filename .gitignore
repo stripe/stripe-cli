@@ -18,6 +18,8 @@ npm/*/bin/stripe
 npm/*/bin/stripe.exe
 npm/*/README.md
 npm/wrapper/vendor/
+npm/wrapper/scripts/install.sh
+npm/wrapper/scripts/install.ps1
 npm/_tmp/
 !npm/wrapper/bin
 

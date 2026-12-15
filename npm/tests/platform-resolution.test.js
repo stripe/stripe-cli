@@ -50,7 +50,8 @@ function packageAt(directory, metadata = {}, binary = true) {
 function runScript(wrapper, relative, overrides, processOverrides = {}) {
   const file = path.join(wrapper, relative);
   const localRequire = createRequire(file);
-  vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
+  const script = fs.readFileSync(file, 'utf8').replace(/^#!.*\n/, '');
+  vm.runInNewContext(`(function () {\n${script}\n})();`, {
     __dirname: path.dirname(file),
     require: name => Object.hasOwn(overrides, name) ? overrides[name] : localRequire(name),
     process: {
@@ -231,18 +232,24 @@ test('published archive contains the locator and runs both callers from an isola
   const f = fixture(t);
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const destination = process.platform === 'win32' ? `"${f.root}"` : f.root;
-  const [packed] = JSON.parse(execFileSync(npm, ['pack', '--json', '--ignore-scripts', '--pack-destination', destination], {
+  const [packed] = JSON.parse(execFileSync(npm, ['pack', '--json', '--pack-destination', destination], {
     cwd: source,
     encoding: 'utf8',
     shell: process.platform === 'win32',
     env: { ...process.env, npm_config_cache: path.join(f.root, 'cache') },
   }));
-  assert(packed.files.some(file => file.path === 'resolve-platform.js'));
+  for (const expected of ['resolve-platform.js', 'scripts/setup.js', 'scripts/install.sh', 'scripts/install.ps1']) {
+    assert(packed.files.some(file => file.path === expected), `${expected} is missing`);
+  }
   const unpack = path.join(f.root, 'unpack');
   fs.mkdirSync(unpack);
   execFileSync('tar', ['xzf', path.join(f.root, packed.filename), '-C', unpack]);
   fs.rmSync(f.wrapper, { recursive: true });
   fs.renameSync(path.join(unpack, 'package'), f.wrapper);
+  for (const script of ['install.sh', 'install.ps1']) {
+    assert.deepEqual(fs.readFileSync(path.join(f.wrapper, 'scripts', script)),
+      fs.readFileSync(path.resolve(__dirname, '../../scripts', script)));
+  }
   assert.equal(fs.existsSync(f.nested), false);
   assert.equal(fs.existsSync(f.sibling), false);
   const fallback = await install(f);

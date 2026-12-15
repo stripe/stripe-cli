@@ -34,6 +34,14 @@ curl -fsSL https://cli.stripe.com/install.sh | sh
 irm https://cli.stripe.com/install.ps1 | iex
 ```
 
+If you have Node.js 18 or later, you can also launch the recommended installer with npm:
+
+```sh
+npx @stripe/cli setup
+```
+
+Setup asks before running the installer. If a global npm installation is on your `PATH`, setup also offers to remove it after the new installation succeeds.
+
 After installation, open a new terminal to use `stripe`.
 
 ### Package managers

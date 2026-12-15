@@ -205,9 +205,10 @@ setup_path() {
     *":$INSTALL_DIR:"*) return ;;
   esac
 
-  SHELL_NAME=$(basename "$SHELL")
+  SHELL_NAME=${SHELL:-}
+  SHELL_NAME=${SHELL_NAME##*/}
   case "$SHELL_NAME" in
-    zsh)  PROFILE="$HOME/.zshrc" ;;
+    zsh)  PROFILE="${ZDOTDIR:-$HOME}/.zshrc" ;;
     bash)
       if [ -f "$HOME/.bashrc" ]; then
         PROFILE="$HOME/.bashrc"
@@ -215,21 +216,25 @@ setup_path() {
         PROFILE="$HOME/.bash_profile"
       fi
       ;;
-    fish) PROFILE="$HOME/.config/fish/config.fish" ;;
+    fish) PROFILE="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish" ;;
     *)    PROFILE="$HOME/.profile" ;;
   esac
 
-  EXPORT_LINE="export PATH=\"$INSTALL_DIR:\$PATH\""
+  # Quote the install directory for the shell that will read the profile.
   if [ "$SHELL_NAME" = "fish" ]; then
-    EXPORT_LINE="set -gx PATH $INSTALL_DIR \$PATH"
+    QUOTED_DIR=$(printf '%s' "$INSTALL_DIR" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g")
+    EXPORT_LINE="set -gx PATH '$QUOTED_DIR' \$PATH"
+  else
+    QUOTED_DIR=$(printf '%s' "$INSTALL_DIR" | sed "s/'/'\\\\''/g")
+    EXPORT_LINE="export PATH='$QUOTED_DIR':\"\$PATH\""
   fi
 
-  if [ -f "$PROFILE" ] && grep -qF "$INSTALL_DIR" "$PROFILE" 2>/dev/null; then
+  if [ -f "$PROFILE" ] && { grep -qxF -e "$EXPORT_LINE" "$PROFILE" || grep -qF -e "$INSTALL_DIR" "$PROFILE"; }; then
     return
   fi
 
-  echo "" >> "$PROFILE"
-  echo "$EXPORT_LINE" >> "$PROFILE"
+  mkdir -p "$(dirname "$PROFILE")"
+  printf '\n%s\n' "$EXPORT_LINE" >> "$PROFILE"
   echo "Added $INSTALL_DIR to PATH in $PROFILE"
   NEEDS_SOURCE=true
 }

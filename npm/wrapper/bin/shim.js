@@ -5,6 +5,17 @@ const path = require('path');
 const fs = require('fs');
 const resolvePlatform = require('../resolve-platform');
 
+const args = process.argv.slice(2);
+if (args[0] === 'setup') {
+  require('../scripts/setup')(args.slice(1)).then(status => {
+    process.exitCode = status;
+  }).catch(error => {
+    console.error(`@stripe/cli: ${error.message}`);
+    process.exitCode = 1;
+  });
+  return;
+}
+
 const PLATFORMS = require('../platforms.json');
 
 const key = `${process.platform}-${process.arch}`;
@@ -34,7 +45,7 @@ if (!process.env.npm_config_user_agent) {
 } else {
   installMethod = 'npx';
 }
-const result = spawnSync(binPath, process.argv.slice(2), {
+const result = spawnSync(binPath, args, {
   stdio: 'inherit',
   env: { ...process.env, STRIPE_INSTALL_METHOD: installMethod },
 });

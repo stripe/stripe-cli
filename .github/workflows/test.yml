@@ -22,7 +22,7 @@ jobs:
       with:
         node-version: ${{ matrix.node-version }}
     - name: Test npm wrapper
-      run: node --test npm/tests/platform-resolution.test.js
+      run: node --test npm/tests/platform-resolution.test.js npm/tests/setup.test.js
   test:
     strategy:
       matrix:
