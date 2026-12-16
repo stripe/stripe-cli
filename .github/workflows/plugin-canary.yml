@@ -21,6 +21,7 @@ env:
 
 jobs:
   plugin-canary:
+    environment: notification
     strategy:
       fail-fast: false
       matrix:
@@ -29,13 +30,9 @@ jobs:
           - os: macos-latest
           - os: windows-latest
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 15
 
     steps:
-      - name: Initialize notification results
-        shell: bash
-        run: ': > "$RUNNER_TEMP/plugin-canary-results.jsonl"'
-
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
@@ -48,11 +45,12 @@ jobs:
         shell: bash
 
       - name: Install and test recent projects plugin versions
-        # Leave time for completed results to upload if a later plugin hangs.
-        timeout-minutes: 15
         shell: bash
         env:
           STRIPE_API_KEY: ${{ secrets.STRIPE_TEST_API_KEY }}
+          PAGERDUTY_INTEGRATION_KEY: ${{ secrets.PAGERDUTY_INTEGRATION_KEY }}
+          GH_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DRYRUN: ${{ inputs.dryrun }}
         run: |
           set -euo pipefail
 
@@ -112,15 +110,27 @@ jobs:
                stripe projects --help && \
                stripe projects catalog; then
               echo "=== projects@${VERSION} PASSED ==="
-              RESULT=success
+
+              PAGERDUTY_DEDUP_KEY="plugin-canary-projects-${VERSION}" \
+              PAGERDUTY_SUMMARY="Plugin canary: projects@${VERSION} failed. Investigate: ${GH_RUN_URL}" \
+              PAGERDUTY_RESOLVE_SUMMARY="Plugin canary: projects@${VERSION} is passing again" \
+              PAGERDUTY_SEVERITY="warning" \
+              DRYRUN="${DRYRUN}" \
+              OVERALL_RESULT="success" \
+              bash scripts/notify.sh
             else
               echo "=== projects@${VERSION} FAILED ==="
               FAILURES=$((FAILURES + 1))
-              RESULT=failure
+
+              PAGERDUTY_DEDUP_KEY="plugin-canary-projects-${VERSION}" \
+              PAGERDUTY_SUMMARY="Plugin canary: projects@${VERSION} failed. Investigate: ${GH_RUN_URL}" \
+              PAGERDUTY_RESOLVE_SUMMARY="Plugin canary: projects@${VERSION} is passing again" \
+              PAGERDUTY_SEVERITY="warning" \
+              DRYRUN="${DRYRUN}" \
+              OVERALL_RESULT="failure" \
+              bash scripts/notify.sh
             fi
 
-            jq -cn --arg version "$VERSION" --arg result "$RESULT" \
-              '{version: $version, result: $result}' >> "$RUNNER_TEMP/plugin-canary-results.jsonl"
             echo ""
           done <<< "$VERSIONS"
 
@@ -128,47 +138,3 @@ jobs:
             echo "$FAILURES version(s) failed"
             exit 1
           fi
-
-      # Preserve completed results even if a later version or setup step fails.
-      - name: Upload notification results
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: plugin-canary-results-${{ matrix.os }}
-          path: ${{ runner.temp }}/plugin-canary-results.jsonl
-          retention-days: 1
-          overwrite: true
-
-  notify:
-    needs: plugin-canary
-    if: always() && !cancelled() && github.ref == 'refs/heads/master' && needs.plugin-canary.result != 'skipped' && needs.plugin-canary.result != 'cancelled'
-    environment: notification
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          ref: master
-          persist-credentials: false
-          sparse-checkout: |
-            scripts/notify.sh
-            scripts/notify-plugin-canary.py
-          sparse-checkout-cone-mode: false
-      - name: Download notification results
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: plugin-canary-results-${{ matrix.os }}
-          path: ${{ runner.temp }}/plugin-canary-notifications
-          merge-multiple: true
-      - name: Notify on completed versions
-        run: python3 scripts/notify-plugin-canary.py "$RESULTS_FILE"
-        env:
-          RESULTS_FILE: ${{ runner.temp }}/plugin-canary-notifications/plugin-canary-results.jsonl
-          PAGERDUTY_INTEGRATION_KEY: ${{ secrets.PAGERDUTY_INTEGRATION_KEY }}
-          GH_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          DRYRUN: ${{ inputs.dryrun }}

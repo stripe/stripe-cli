@@ -241,18 +241,17 @@ jobs:
     environment: notification
     runs-on: ubuntu-latest
     needs: [homebrew, homebrew-core, apt, yum, scoop, winget, docker, npm, npm-no-optional, npx]
-    if: always() && !cancelled() && github.ref == 'refs/heads/master'
+    if: always()
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: master
           sparse-checkout: |
             scripts/notify.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - run: bash scripts/notify.sh
         env:
-          OVERALL_RESULT: ${{ contains(needs.*.outputs.install_test_result, 'failure') && 'failure' || (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')) && 'skip' || 'success' }}
+          OVERALL_RESULT: ${{ contains(needs.*.outputs.install_test_result, 'failure') && 'failure' || contains(needs.*.result, 'failure') && 'skip' || 'success' }}
           PAGERDUTY_INTEGRATION_KEY: ${{ secrets.PAGERDUTY_INTEGRATION_KEY }}
           PAGERDUTY_DEDUP_KEY: gh-actions-stripe-cli-install-test
           PAGERDUTY_SUMMARY: "Failed to install Stripe CLI on one or more operating systems. Investigate here: https://github.com/stripe/stripe-cli/actions/workflows/install-test.yml"

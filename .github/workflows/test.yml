@@ -45,9 +45,6 @@ jobs:
         persist-credentials: false
     - name: Run Setup
       run: make setup
-    - name: Test plugin notification handoff
-      if: runner.os == 'Linux'
-      run: python3 -m unittest discover -s scripts -p test_notify_plugin_canary.py
     - name: install diffutils
       if: runner.os == 'macOS'
       run: brew install diffutils
