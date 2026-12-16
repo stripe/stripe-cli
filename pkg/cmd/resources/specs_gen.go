@@ -60911,7 +60911,7 @@ var V2PreviewPaymentsOffSessionPaymentsCreate = resource.OperationSpec{
 		},
 		"retries.enabled": {
 			Type:             "boolean",
-			ShortDescription: "Whether Stripe should retry failed payment attempts",
+			ShortDescription: "Whether Stripe retries this payment if an attempt fails",
 			Required:         true,
 		},
 		"statement_descriptor": {
