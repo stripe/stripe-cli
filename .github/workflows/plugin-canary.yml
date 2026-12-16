@@ -21,6 +21,8 @@ env:
 
 jobs:
   plugin-canary:
+    if: github.ref == 'refs/heads/master'
+    environment: notification
     strategy:
       fail-fast: false
       matrix:
