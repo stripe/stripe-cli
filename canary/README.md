@@ -117,9 +117,9 @@ Tests that require a valid Stripe test API key:
 | `TestAPIV2RawPost` | `stripe post /v2/billing/meter_event_session` | Raw POST to v2 path (JSON content-type) |
 | `TestAPIV2TriggerMeterNoMeterFound` | `stripe trigger v1.billing.meter.no_meter_found` | V2 trigger fixtures execute |
 
-### Scheduled Data & Analytics Tests (build tag: `data_analytics_canary`)
+### Manual Data & Analytics Tests (build tag: `data_analytics_canary`)
 
-Tests for the CLI data/analytics commands (`stripe data metrics run`, `stripe reporting query-runs`) live in `data_reporting_test.go` and are gated behind the `data_analytics_canary` Go build tag. They **do not** run in the normal push/PR/release suite. Instead they run once a day via `.github/workflows/data-analytics-canary.yml`, which builds with `-tags data_analytics_canary` and alerts on failure via PagerDuty (`scripts/notify.sh`) rather than blocking merges or releases.
+Tests for the CLI data/analytics commands (`stripe data metrics run`, `stripe reporting query-runs`) live in `data_reporting_test.go` and are gated behind the `data_analytics_canary` Go build tag. They **do not** run in the normal push/PR/release suite. They run only when invoked manually with `-tags data_analytics_canary`, using the local command below.
 
 These commands wrap preview APIs (`metric_query` is Private Preview; `query_runs` is Public Preview). The live tests require the test account/runner to be enabled for those previews — without access they fail with a preview error rather than skip.
 
@@ -210,7 +210,7 @@ API tests do not run on PRs. Unit tests provide coverage for PR validation.
    - `login_test.go` - Authentication tests
    - `plugin_test.go` - Plugin install tests
    - `v2_api_test.go` - V2 resource/raw API tests
-   - `data_reporting_test.go` - Data & reporting (analytics) commands; gated behind the `data_analytics_canary` build tag and run on a schedule (see above)
+   - `data_reporting_test.go` - Data & reporting (analytics) commands; gated behind the `data_analytics_canary` build tag and run manually (see above)
 2. Use `TestOffline` prefix for tests without network access
    - Use `TestNetwork` prefix for tests that need network access but no API key. Clear `STRIPE_API_KEY` and set an unused `STRIPE_PROJECT_NAME` so the run stays signed out even on a machine with a stored login
 3. Use `TestAPI` prefix and call `requireAPIKey(t)` for API tests
