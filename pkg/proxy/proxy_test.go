@@ -395,7 +395,7 @@ func TestRun_OAuthAuthorizationDiagnostics(t *testing.T) {
 				require.Contains(t, displayed.Error.Error(), "OAuth credentials loaded at startup")
 				require.Contains(t, displayed.Error.Error(), "`stripe login` checks your saved login separately")
 				require.Contains(t, displayed.Error.Error(), "If that login has been refreshed, restart `stripe listen`")
-				require.Contains(t, displayed.Error.Error(), "If authentication still fails, run `stripe login` and restart `stripe listen`.")
+				require.Contains(t, displayed.Error.Error(), "If authentication still fails, run `stripe login` and restart `stripe listen`")
 			} else {
 				require.Equal(t, "Error while authenticating with Stripe: "+returnedErr.Error(), displayed.Error.Error())
 			}
