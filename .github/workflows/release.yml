@@ -506,6 +506,7 @@ jobs:
 
   upload-to-virustotal:
     needs: [build-windows]
+    environment: release
     runs-on: ubuntu-latest
     permissions:
       contents: read # only reads release assets
