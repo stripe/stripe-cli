@@ -14,6 +14,11 @@ on:
         required: false
         default: true
         type: boolean
+    secrets:
+      # Must be declared for callers to pass it in. The value itself lives in
+      # the `canary` environment; the api-canary job reads it from there.
+      STRIPE_TEST_API_KEY:
+        required: false
   workflow_dispatch:
     inputs:
       run_api_tests:
