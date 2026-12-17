@@ -242,6 +242,8 @@ jobs:
       contents: read
     with:
       run_api_tests: true
+    secrets:
+      STRIPE_TEST_API_KEY: ${{ secrets.STRIPE_TEST_API_KEY }}
 
   # The build jobs below are gated on the `release` environment, so once canary
   # tests pass they sit waiting for a reviewer. This job shares their `needs`
