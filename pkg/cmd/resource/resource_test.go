@@ -19,3 +19,29 @@ func TestNewResourceCmd(t *testing.T) {
 	require.Equal(t, "resource", val)
 	require.Contains(t, rc.Cmd.UsageTemplate(), "Available Operations")
 }
+
+func TestGetResourceCmdName(t *testing.T) {
+	for name, want := range map[string]string{
+		"customer":                "customers",
+		"key":                     "keys",
+		"balance":                 "balance",
+		"capability":              "capabilities",
+		"account_activity":        "account_activities",
+		"claimable_sandbox":       "claimable_sandboxes",
+		"financial_address":       "financial_addresses",
+		"transaction_entry":       "transaction_entries",
+		"generated_microdeposits": "generated_microdeposits",
+		"usage_record_summary":    "usage_record_summaries",
+	} {
+		require.Equal(t, want, GetResourceCmdName(name), name)
+	}
+}
+
+func TestNewResourceCmdKeepsLegacyName(t *testing.T) {
+	parentCmd := &cobra.Command{Annotations: make(map[string]string)}
+	NewResourceCmd(parentCmd, "claimable_sandboxes")
+
+	cmd, _, err := parentCmd.Find([]string{"claimable_sandboxs"})
+	require.NoError(t, err)
+	require.Equal(t, "claimable_sandboxes", cmd.Name())
+}

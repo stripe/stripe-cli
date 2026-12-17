@@ -43763,7 +43763,7 @@ var V1TreasuryReceivedDebitsTestHelpersCreate = resource.OperationSpec{
 	},
 }
 
-var V1TreasuryTransactionEntrysList = resource.OperationSpec{
+var V1TreasuryTransactionEntriesList = resource.OperationSpec{
 	Name:   "list",
 	Path:   "/v1/treasury/transaction_entries",
 	Method: "GET",
@@ -43807,7 +43807,7 @@ var V1TreasuryTransactionEntrysList = resource.OperationSpec{
 	},
 }
 
-var V1TreasuryTransactionEntrysRetrieve = resource.OperationSpec{
+var V1TreasuryTransactionEntriesRetrieve = resource.OperationSpec{
 	Name:   "retrieve",
 	Path:   "/v1/treasury/transaction_entries/{id}",
 	Method: "GET",
@@ -49701,7 +49701,7 @@ var V2CoreAccountsUpdate = resource.OperationSpec{
 	},
 }
 
-var V2CoreClaimableSandboxsCreate = resource.OperationSpec{
+var V2CoreClaimableSandboxesCreate = resource.OperationSpec{
 	Name:   "create",
 	Path:   "/v2/core/claimable_sandboxes",
 	Method: "POST",
@@ -49745,7 +49745,7 @@ var V2CoreClaimableSandboxsCreate = resource.OperationSpec{
 	},
 }
 
-var V2CoreClaimableSandboxsRenewOnboardingLink = resource.OperationSpec{
+var V2CoreClaimableSandboxesRenewOnboardingLink = resource.OperationSpec{
 	Name:   "renew_onboarding_link",
 	Path:   "/v2/core/claimable_sandboxes/{id}/renew_onboarding_link",
 	Method: "POST",
@@ -49761,7 +49761,7 @@ var V2CoreClaimableSandboxsRenewOnboardingLink = resource.OperationSpec{
 	},
 }
 
-var V2CoreClaimableSandboxsRetrieve = resource.OperationSpec{
+var V2CoreClaimableSandboxesRetrieve = resource.OperationSpec{
 	Name:   "retrieve",
 	Path:   "/v2/core/claimable_sandboxes/{id}",
 	Method: "GET",
@@ -50304,7 +50304,7 @@ var V2MoneyManagementFinancialAddressCreditSimulationsTestHelpersCredit = resour
 	},
 }
 
-var V2MoneyManagementFinancialAddresssCreate = resource.OperationSpec{
+var V2MoneyManagementFinancialAddressesCreate = resource.OperationSpec{
 	Name:   "create",
 	Path:   "/v2/money_management/financial_addresses",
 	Method: "POST",
@@ -50338,7 +50338,7 @@ var V2MoneyManagementFinancialAddresssCreate = resource.OperationSpec{
 	},
 }
 
-var V2MoneyManagementFinancialAddresssList = resource.OperationSpec{
+var V2MoneyManagementFinancialAddressesList = resource.OperationSpec{
 	Name:   "list",
 	Path:   "/v2/money_management/financial_addresses",
 	Method: "GET",
@@ -50358,7 +50358,7 @@ var V2MoneyManagementFinancialAddresssList = resource.OperationSpec{
 	},
 }
 
-var V2MoneyManagementFinancialAddresssRetrieve = resource.OperationSpec{
+var V2MoneyManagementFinancialAddressesRetrieve = resource.OperationSpec{
 	Name:   "retrieve",
 	Path:   "/v2/money_management/financial_addresses/{id}",
 	Method: "GET",
@@ -51104,7 +51104,7 @@ var V2MoneyManagementRecipientVerificationsTestHelpersRecipientVerifications = r
 	},
 }
 
-var V2MoneyManagementTransactionEntrysList = resource.OperationSpec{
+var V2MoneyManagementTransactionEntriesList = resource.OperationSpec{
 	Name:   "list",
 	Path:   "/v2/money_management/transaction_entries",
 	Method: "GET",
@@ -51144,7 +51144,7 @@ var V2MoneyManagementTransactionEntrysList = resource.OperationSpec{
 	},
 }
 
-var V2MoneyManagementTransactionEntrysRetrieve = resource.OperationSpec{
+var V2MoneyManagementTransactionEntriesRetrieve = resource.OperationSpec{
 	Name:   "retrieve",
 	Path:   "/v2/money_management/transaction_entries/{id}",
 	Method: "GET",
@@ -58165,7 +58165,7 @@ var V2PreviewCoreBatchJobsRetrieve = resource.OperationSpec{
 	IsPreview: true,
 }
 
-var V2PreviewCoreClaimableSandboxsCreate = resource.OperationSpec{
+var V2PreviewCoreClaimableSandboxesCreate = resource.OperationSpec{
 	Name:      "create",
 	Path:      "/v2/core/claimable_sandboxes",
 	Method:    "POST",
@@ -58210,7 +58210,7 @@ var V2PreviewCoreClaimableSandboxsCreate = resource.OperationSpec{
 	},
 }
 
-var V2PreviewCoreClaimableSandboxsRenewOnboardingLink = resource.OperationSpec{
+var V2PreviewCoreClaimableSandboxesRenewOnboardingLink = resource.OperationSpec{
 	Name:      "renew_onboarding_link",
 	Path:      "/v2/core/claimable_sandboxes/{id}/renew_onboarding_link",
 	Method:    "POST",
@@ -58227,7 +58227,7 @@ var V2PreviewCoreClaimableSandboxsRenewOnboardingLink = resource.OperationSpec{
 	},
 }
 
-var V2PreviewCoreClaimableSandboxsRetrieve = resource.OperationSpec{
+var V2PreviewCoreClaimableSandboxesRetrieve = resource.OperationSpec{
 	Name:      "retrieve",
 	Path:      "/v2/core/claimable_sandboxes/{id}",
 	Method:    "GET",
@@ -59311,14 +59311,14 @@ var V2PreviewMoneyManagementFinancialAddressDebitSimulationsTestHelpersDebit = r
 	},
 }
 
-var V2PreviewMoneyManagementFinancialAddressGeneratedMicrodepositssTestHelpersGenerateMicrodeposits = resource.OperationSpec{
+var V2PreviewMoneyManagementFinancialAddressGeneratedMicrodepositsTestHelpersGenerateMicrodeposits = resource.OperationSpec{
 	Name:      "generate_microdeposits",
 	Path:      "/v2/money_management/test_helpers/financial_addresses/{id}/generate_microdeposits",
 	Method:    "POST",
 	IsPreview: true,
 }
 
-var V2PreviewMoneyManagementFinancialAddresssCreate = resource.OperationSpec{
+var V2PreviewMoneyManagementFinancialAddressesCreate = resource.OperationSpec{
 	Name:      "create",
 	Path:      "/v2/money_management/financial_addresses",
 	Method:    "POST",
@@ -59353,7 +59353,7 @@ var V2PreviewMoneyManagementFinancialAddresssCreate = resource.OperationSpec{
 	},
 }
 
-var V2PreviewMoneyManagementFinancialAddresssList = resource.OperationSpec{
+var V2PreviewMoneyManagementFinancialAddressesList = resource.OperationSpec{
 	Name:      "list",
 	Path:      "/v2/money_management/financial_addresses",
 	Method:    "GET",
@@ -59374,7 +59374,7 @@ var V2PreviewMoneyManagementFinancialAddresssList = resource.OperationSpec{
 	},
 }
 
-var V2PreviewMoneyManagementFinancialAddresssRetrieve = resource.OperationSpec{
+var V2PreviewMoneyManagementFinancialAddressesRetrieve = resource.OperationSpec{
 	Name:      "retrieve",
 	Path:      "/v2/money_management/financial_addresses/{id}",
 	Method:    "GET",
@@ -60594,7 +60594,7 @@ var V2PreviewMoneyManagementSpendingMandatesUpdate = resource.OperationSpec{
 	},
 }
 
-var V2PreviewMoneyManagementTransactionEntrysList = resource.OperationSpec{
+var V2PreviewMoneyManagementTransactionEntriesList = resource.OperationSpec{
 	Name:      "list",
 	Path:      "/v2/money_management/transaction_entries",
 	Method:    "GET",
@@ -60635,7 +60635,7 @@ var V2PreviewMoneyManagementTransactionEntrysList = resource.OperationSpec{
 	},
 }
 
-var V2PreviewMoneyManagementTransactionEntrysRetrieve = resource.OperationSpec{
+var V2PreviewMoneyManagementTransactionEntriesRetrieve = resource.OperationSpec{
 	Name:      "retrieve",
 	Path:      "/v2/money_management/transaction_entries/{id}",
 	Method:    "GET",
@@ -60984,7 +60984,7 @@ var V2PreviewPaymentsOffSessionPaymentsUpdate = resource.OperationSpec{
 	},
 }
 
-var V2PreviewSignalsAccountActivitysCreate = resource.OperationSpec{
+var V2PreviewSignalsAccountActivitiesCreate = resource.OperationSpec{
 	Name:      "create",
 	Path:      "/v2/signals/account_activities",
 	Method:    "POST",
@@ -61087,14 +61087,14 @@ var V2PreviewSignalsAccountActivitysCreate = resource.OperationSpec{
 	},
 }
 
-var V2PreviewSignalsAccountActivitysDelete = resource.OperationSpec{
+var V2PreviewSignalsAccountActivitiesDelete = resource.OperationSpec{
 	Name:      "delete",
 	Path:      "/v2/signals/account_activities/{id}",
 	Method:    "DELETE",
 	IsPreview: true,
 }
 
-var V2PreviewSignalsAccountActivitysRetrieve = resource.OperationSpec{
+var V2PreviewSignalsAccountActivitiesRetrieve = resource.OperationSpec{
 	Name:      "retrieve",
 	Path:      "/v2/signals/account_activities/{id}",
 	Method:    "GET",
@@ -61332,7 +61332,7 @@ var V2PreviewTestHelpersMoneyManagementsFinancialAddressDebitSimulationsDebit = 
 	},
 }
 
-var V2PreviewTestHelpersMoneyManagementsFinancialAddressGeneratedMicrodepositssGenerateMicrodeposits = resource.OperationSpec{
+var V2PreviewTestHelpersMoneyManagementsFinancialAddressGeneratedMicrodepositsGenerateMicrodeposits = resource.OperationSpec{
 	Name:      "generate_microdeposits",
 	Path:      "/v2/money_management/test_helpers/financial_addresses/{id}/generate_microdeposits",
 	Method:    "POST",
@@ -61368,7 +61368,7 @@ var V2PreviewTestHelpersMoneyManagementsRecipientVerificationsRecipientVerificat
 	},
 }
 
-var V2SignalsAccountActivitysCreate = resource.OperationSpec{
+var V2SignalsAccountActivitiesCreate = resource.OperationSpec{
 	Name:   "create",
 	Path:   "/v2/signals/account_activities",
 	Method: "POST",
@@ -61470,13 +61470,13 @@ var V2SignalsAccountActivitysCreate = resource.OperationSpec{
 	},
 }
 
-var V2SignalsAccountActivitysDelete = resource.OperationSpec{
+var V2SignalsAccountActivitiesDelete = resource.OperationSpec{
 	Name:   "delete",
 	Path:   "/v2/signals/account_activities/{id}",
 	Method: "DELETE",
 }
 
-var V2SignalsAccountActivitysRetrieve = resource.OperationSpec{
+var V2SignalsAccountActivitiesRetrieve = resource.OperationSpec{
 	Name:   "retrieve",
 	Path:   "/v2/signals/account_activities/{id}",
 	Method: "GET",

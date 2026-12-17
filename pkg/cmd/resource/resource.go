@@ -2,6 +2,7 @@ package resource
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -37,31 +38,33 @@ func GetResourceCmdName(name string) string {
 	case "balance":
 		// `balance` is a singleton resource and is not pluralized
 		return "balance"
-	case "capability":
-		return "capabilities"
 	case "three_d_secure":
 		return "3d_secure"
-	case "usage_record_summary":
-		return "usage_record_summaries"
-	case "test_helpers":
-		return "test_helpers"
-	case "treasury":
-		return "treasury"
-	case "issuing":
-		return "issuing"
-	case "terminal":
-		return "terminal"
-	case "settings":
-		return "settings"
-	case "credit_balance_summary":
-		return "credit_balance_summaries"
-	case "meter_event_summary":
-		return "meter_event_summaries"
-	case "balance_settings":
-		return "balance_settings"
+	case "treasury", "issuing", "terminal":
+		return name
+	}
+
+	switch {
+	case strings.HasSuffix(name, "ss"), strings.HasSuffix(name, "x"),
+		strings.HasSuffix(name, "ch"), strings.HasSuffix(name, "sh"):
+		return name + "es"
+	case strings.HasSuffix(name, "s"):
+		return name
+	case strings.HasSuffix(name, "y") && !strings.ContainsRune("aeiou", rune(name[len(name)-2])):
+		return strings.TrimSuffix(name, "y") + "ies"
 	default:
 		return name + "s"
 	}
+}
+
+// legacyResourceCmdNames maps resource command names to the names that older
+// CLI versions used, so that existing scripts keep working.
+var legacyResourceCmdNames = map[string]string{
+	"account_activities":                        "account_activitys",
+	"claimable_sandboxes":                       "claimable_sandboxs",
+	"financial_addresses":                       "financial_addresss",
+	"financial_address_generated_microdeposits": "financial_address_generated_microdepositss",
+	"transaction_entries":                       "transaction_entrys",
 }
 
 // NewResourceCmd returns a new ResourceCmd.
@@ -69,6 +72,9 @@ func NewResourceCmd(parentCmd *cobra.Command, resourceName string) *ResourceCmd 
 	cmd := &cobra.Command{
 		Use:         resourceName,
 		Annotations: make(map[string]string),
+	}
+	if legacyName, ok := legacyResourceCmdNames[resourceName]; ok {
+		cmd.Aliases = []string{legacyName}
 	}
 	cmd.SetUsageTemplate(resourceUsageTemplate())
 
@@ -89,10 +95,7 @@ func NewResourceCmd(parentCmd *cobra.Command, resourceName string) *ResourceCmd 
 func resourceUsageTemplate() string {
 	return fmt.Sprintf(`%s{{if .Runnable}}
   {{.UseLine}}{{end}}{{if .HasAvailableSubCommands}}
-  {{.CommandPath}} <operation> [parameters...]{{end}}{{if gt (len .Aliases) 0}}
-
-%s
-  {{.NameAndAliases}}{{end}}{{if .HasExample}}
+  {{.CommandPath}} <operation> [parameters...]{{end}}{{if .HasExample}}
 
 %s
 {{.Example}}{{end}}{{if .HasAvailableSubCommands}}
@@ -112,7 +115,6 @@ func resourceUsageTemplate() string {
 Use "{{.CommandPath}} [command] --help" for more information about a command.{{end}}
 `,
 		ansi.Bold("Usage:"),
-		ansi.Bold("Aliases:"),
 		ansi.Bold("Examples:"),
 		ansi.Bold("Available Operations:"),
 		ansi.Bold("Flags:"),
