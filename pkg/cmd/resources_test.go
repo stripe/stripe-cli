@@ -147,3 +147,11 @@ Shortdesc = "Explore the Stripe API directory"
 		}
 	}
 }
+
+func TestResourceHelpHidesLegacyName(t *testing.T) {
+	output, err := executeCommand(newResourcesTestRoot(t), "v2", "core", "claimable_sandboxs", "--help")
+	require.NoError(t, err)
+
+	assert.Contains(t, output, "stripe v2 core claimable_sandboxes <operation>")
+	assert.NotContains(t, output, "claimable_sandboxs")
+}

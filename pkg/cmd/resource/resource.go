@@ -95,10 +95,7 @@ func NewResourceCmd(parentCmd *cobra.Command, resourceName string) *ResourceCmd 
 func resourceUsageTemplate() string {
 	return fmt.Sprintf(`%s{{if .Runnable}}
   {{.UseLine}}{{end}}{{if .HasAvailableSubCommands}}
-  {{.CommandPath}} <operation> [parameters...]{{end}}{{if gt (len .Aliases) 0}}
-
-%s
-  {{.NameAndAliases}}{{end}}{{if .HasExample}}
+  {{.CommandPath}} <operation> [parameters...]{{end}}{{if .HasExample}}
 
 %s
 {{.Example}}{{end}}{{if .HasAvailableSubCommands}}
@@ -118,7 +115,6 @@ func resourceUsageTemplate() string {
 Use "{{.CommandPath}} [command] --help" for more information about a command.{{end}}
 `,
 		ansi.Bold("Usage:"),
-		ansi.Bold("Aliases:"),
 		ansi.Bold("Examples:"),
 		ansi.Bold("Available Operations:"),
 		ansi.Bold("Flags:"),
