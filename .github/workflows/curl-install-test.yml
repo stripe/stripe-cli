@@ -43,6 +43,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   notify:
+    environment: notification
     runs-on: ubuntu-latest
     needs: [curl-install-macos, curl-install-linux, curl-install-windows]
     if: always()

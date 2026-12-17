@@ -21,6 +21,7 @@ env:
 
 jobs:
   plugin-canary:
+    environment: notification
     strategy:
       fail-fast: false
       matrix:

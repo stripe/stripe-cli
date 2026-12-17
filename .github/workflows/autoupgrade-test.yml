@@ -352,6 +352,7 @@ jobs:
           fi
 
   notify:
+    environment: notification
     runs-on: ubuntu-latest
     needs: [resolve-versions, upgrade-macos, upgrade-linux, upgrade-windows]
     if: always()
