@@ -21,14 +21,14 @@ on:
         type: string
         required: false
       dry_run:
-        description: Only validate Artifactory OIDC authentication and connectivity
+        description: Only validate Artifactory and Docker Hub OIDC authentication
         type: boolean
         default: false
 
 # The run page and the Actions list show this title. It can only use the inputs,
 # so a bump shows as e.g. "(patch)"; the prepare job's summary on the run page
 # and the Slack message give the exact version.
-run-name: Release ${{ inputs.dry_run && '(Artifactory OIDC dry run)' || inputs.version || format('({0})', inputs.bump) }} requested by @${{ github.actor }}
+run-name: Release ${{ inputs.dry_run && '(Artifactory and Docker Hub OIDC dry run)' || inputs.version || format('({0})', inputs.bump) }} requested by @${{ github.actor }}
 
 # Two releases started at once could choose the same version.
 concurrency:
@@ -46,11 +46,12 @@ permissions: {}
 
 jobs:
   validate-artifactory-oidc:
+    name: Validate Artifactory and Docker Hub OIDC
     if: inputs.dry_run && github.ref == 'refs/heads/master'
     environment: release
     runs-on: ubuntu-22.04
     permissions:
-      id-token: write # required for OIDC to Artifactory
+      id-token: write # required for OIDC to Artifactory and Docker Hub
     steps:
       - name: Authenticate to Artifactory
         id: jfrog
@@ -75,6 +76,14 @@ jobs:
           fi
           jf rt ping
           echo "Artifactory OIDC dry run passed: token exchange, nonempty token output, and connectivity verified. This does not verify publish authorization." >> "$GITHUB_STEP_SUMMARY"
+      - name: Docker Login
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        env:
+          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
+        with:
+          username: stripe
+      - name: Summarize Docker Hub authentication
+        run: echo "Docker Hub OIDC dry run passed. Login verifies authentication only, not image push authorization." >> "$GITHUB_STEP_SUMMARY"
 
   # Works out what is being released, once, for every other job to use, checks
   # it is safe to release, and summarizes it on the run page for approvers. If
@@ -350,7 +359,7 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: write # GoReleaser publishes the GitHub release
-      id-token: write # required for OIDC to Artifactory
+      id-token: write # required for OIDC to Artifactory and Docker Hub
     env:
       # https://goreleaser.com/customization/docker_manifest/
       DOCKER_CLI_EXPERIMENTAL: "enabled"
@@ -373,13 +382,12 @@ jobs:
           disable-auto-build-publish: true
           disable-auto-evidence-collection: true
           disable-job-summary: true
-      -
-        name: Docker Login
+      - name: Docker Login
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         env:
-          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
-          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
-        run: |
-          echo "${DOCKER_PASSWORD}" | docker login --username "${DOCKER_USERNAME}" --password-stdin
+          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
+        with:
+          username: stripe
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
       - name: Set up Go
