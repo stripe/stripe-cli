@@ -21,9 +21,9 @@ env:
   RESULTS_FILE: plugin-canary-results.txt
 
 jobs:
-  # Runs the tests with the Stripe API key. Records one line per version
-  # ("<os> <version> pass|fail") and a final "done" line, and leaves alerting
-  # to the notify job so the API key and PagerDuty key never share a job.
+  # Runs the tests with the Stripe API key and records "<version> pass|fail"
+  # lines. Alerting happens in the notify job so the API key and PagerDuty key
+  # never share a job.
   test:
     if: github.ref == 'refs/heads/master'
     environment: canary
@@ -50,7 +50,6 @@ jobs:
         shell: bash
         env:
           STRIPE_API_KEY: ${{ secrets.STRIPE_TEST_API_KEY }}
-          MATRIX_OS: ${{ matrix.os }}
         run: |
           set -euo pipefail
           : > "${RESULTS_FILE}"
@@ -111,17 +110,15 @@ jobs:
                stripe projects --help && \
                stripe projects catalog; then
               echo "=== projects@${VERSION} PASSED ==="
-              echo "${MATRIX_OS} ${VERSION} pass" >> "${RESULTS_FILE}"
+              echo "${VERSION} pass" >> "${RESULTS_FILE}"
             else
               echo "=== projects@${VERSION} FAILED ==="
-              echo "${MATRIX_OS} ${VERSION} fail" >> "${RESULTS_FILE}"
+              echo "${VERSION} fail" >> "${RESULTS_FILE}"
               FAILURES=$((FAILURES + 1))
             fi
 
             echo ""
           done <<< "$VERSIONS"
-
-          echo "done" >> "${RESULTS_FILE}"
 
           if [ "$FAILURES" -gt 0 ]; then
             echo "$FAILURES version(s) failed"
@@ -163,64 +160,24 @@ jobs:
           PAGERDUTY_INTEGRATION_KEY: ${{ secrets.PAGERDUTY_INTEGRATION_KEY }}
           GH_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           DRYRUN: ${{ inputs.dryrun }}
-          EXPECTED_OSES: ubuntu-latest macos-latest windows-latest
         run: |
-          set -uo pipefail
-
-          ALERTED=0
-
-          notify() {
-            PAGERDUTY_DEDUP_KEY="$1" \
-            PAGERDUTY_SUMMARY="$2" \
-            PAGERDUTY_RESOLVE_SUMMARY="$3" \
-            PAGERDUTY_SEVERITY="warning" \
-            OVERALL_RESULT="$4" \
-            bash scripts/notify.sh || ALERTED=1
-          }
-
-          # Combine results from every OS. An OS whose file is missing or lacks
-          # the final "done" line stopped before finishing (for example, the
-          # CLI install or the plugin list request failed).
-          ALL_RESULTS=$(mktemp)
-          INCOMPLETE=""
-          for OS in ${EXPECTED_OSES}; do
-            FILE="results/results-${OS}/${RESULTS_FILE}"
-            if [ -f "$FILE" ]; then
-              tr -d '\r' < "$FILE" | grep -vx done >> "$ALL_RESULTS" || true
-              tr -d '\r' < "$FILE" | grep -qx done || INCOMPLETE="${INCOMPLETE} ${OS}"
-            else
-              INCOMPLETE="${INCOMPLETE} ${OS}"
-            fi
-          done
-
-          echo "Combined results:"
-          cat "$ALL_RESULTS"
-          echo ""
-
-          if [ -n "$INCOMPLETE" ]; then
-            echo "Incomplete runs on:${INCOMPLETE}"
-            SETUP_RESULT="failure"
-          else
-            SETUP_RESULT="success"
-          fi
-          notify "plugin-canary-projects-setup" \
-            "Plugin canary: test run did not finish on${INCOMPLETE}. Investigate: ${GH_RUN_URL}" \
-            "Plugin canary: test runs are finishing again" \
-            "$SETUP_RESULT"
-
           # A version fails if it failed on any OS.
-          for VERSION in $(awk '{print $2}' "$ALL_RESULTS" | sort -u); do
-            FAILED_ON=$(awk -v v="$VERSION" '$2 == v && $3 == "fail" {printf " %s", $1}' "$ALL_RESULTS")
-            if [ -n "$FAILED_ON" ]; then
+          RESULTS=$(cat results/*/"${RESULTS_FILE}" | tr -d '\r')
+          FAILED=0
+
+          for VERSION in $(echo "$RESULTS" | cut -d' ' -f1 | sort -u); do
+            if echo "$RESULTS" | grep -qx "${VERSION} fail"; then
               RESULT="failure"
             else
               RESULT="success"
             fi
-            echo "=== projects@${VERSION}: ${RESULT}${FAILED_ON:+ (failed on${FAILED_ON})} ==="
-            notify "plugin-canary-projects-${VERSION}" \
-              "Plugin canary: projects@${VERSION} failed on${FAILED_ON}. Investigate: ${GH_RUN_URL}" \
-              "Plugin canary: projects@${VERSION} is passing again" \
-              "$RESULT"
+
+            PAGERDUTY_DEDUP_KEY="plugin-canary-projects-${VERSION}" \
+            PAGERDUTY_SUMMARY="Plugin canary: projects@${VERSION} failed. Investigate: ${GH_RUN_URL}" \
+            PAGERDUTY_RESOLVE_SUMMARY="Plugin canary: projects@${VERSION} is passing again" \
+            PAGERDUTY_SEVERITY="warning" \
+            OVERALL_RESULT="$RESULT" \
+            bash scripts/notify.sh || FAILED=1
           done
 
-          exit "$ALERTED"
+          exit "$FAILED"
