@@ -1102,7 +1102,7 @@ var V1AccountsCreate = resource.OperationSpec{
 		},
 		"controller.requirement_collection": {
 			Type:             "string",
-			ShortDescription: "A value indicating responsibility for collecting updated information when requirements on the account are due or change",
+			ShortDescription: "Who collects updated information when the account's requirements are due or change",
 			Enum: []resource.EnumSpec{
 				{Value: "application"},
 				{Value: "stripe"},
@@ -7088,7 +7088,6 @@ var V1ConfirmationTokensTestHelpersCreate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
-				{Value: "vipps"},
 				{Value: "wechat_pay"},
 				{Value: "wero"},
 				{Value: "zip"},
@@ -8243,7 +8242,6 @@ var V1CustomersListPaymentMethods = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
-				{Value: "vipps"},
 				{Value: "wechat_pay"},
 				{Value: "wero"},
 				{Value: "zip"},
@@ -9895,7 +9893,7 @@ var V1InvoiceLineItemsUpdate = resource.OperationSpec{
 		},
 		"price_data.tax_behavior": {
 			Type:             "string",
-			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-categories-tax-behavior#setting-a-default-tax-behavior-(recommended)) was not provided in the Stripe Tax settings",
+			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior#set-default-tax-behavior) was not provided in the Stripe Tax settings",
 			Enum: []resource.EnumSpec{
 				{Value: "exclusive"},
 				{Value: "inclusive"},
@@ -10087,7 +10085,7 @@ var V1InvoiceitemsCreate = resource.OperationSpec{
 		},
 		"price_data.tax_behavior": {
 			Type:             "string",
-			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-categories-tax-behavior#setting-a-default-tax-behavior-(recommended)) was not provided in the Stripe Tax settings",
+			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior#set-default-tax-behavior) was not provided in the Stripe Tax settings",
 			Enum: []resource.EnumSpec{
 				{Value: "exclusive"},
 				{Value: "inclusive"},
@@ -10122,7 +10120,7 @@ var V1InvoiceitemsCreate = resource.OperationSpec{
 		},
 		"tax_behavior": {
 			Type:             "string",
-			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-categories-tax-behavior#setting-a-default-tax-behavior-(recommended)) was not provided in the Stripe Tax settings",
+			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior#set-default-tax-behavior) was not provided in the Stripe Tax settings",
 			Enum: []resource.EnumSpec{
 				{Value: "exclusive"},
 				{Value: "inclusive"},
@@ -10239,7 +10237,7 @@ var V1InvoiceitemsUpdate = resource.OperationSpec{
 		},
 		"price_data.tax_behavior": {
 			Type:             "string",
-			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-categories-tax-behavior#setting-a-default-tax-behavior-(recommended)) was not provided in the Stripe Tax settings",
+			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior#set-default-tax-behavior) was not provided in the Stripe Tax settings",
 			Enum: []resource.EnumSpec{
 				{Value: "exclusive"},
 				{Value: "inclusive"},
@@ -10270,7 +10268,7 @@ var V1InvoiceitemsUpdate = resource.OperationSpec{
 		},
 		"tax_behavior": {
 			Type:             "string",
-			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-categories-tax-behavior#setting-a-default-tax-behavior-(recommended)) was not provided in the Stripe Tax settings",
+			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior#set-default-tax-behavior) was not provided in the Stripe Tax settings",
 			Enum: []resource.EnumSpec{
 				{Value: "exclusive"},
 				{Value: "inclusive"},
@@ -15353,7 +15351,7 @@ var V1LineItemsUpdate = resource.OperationSpec{
 		},
 		"price_data.tax_behavior": {
 			Type:             "string",
-			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-categories-tax-behavior#setting-a-default-tax-behavior-(recommended)) was not provided in the Stripe Tax settings",
+			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior#set-default-tax-behavior) was not provided in the Stripe Tax settings",
 			Enum: []resource.EnumSpec{
 				{Value: "exclusive"},
 				{Value: "inclusive"},
@@ -15546,7 +15544,7 @@ var V1PaymentIntentsCapture = resource.OperationSpec{
 		},
 		"statement_descriptor": {
 			Type:             "string",
-			ShortDescription: "Text that appears on the customer's statement as the statement descriptor for a non-card charge",
+			ShortDescription: "For a non-card charge, text that appears on the customer's statement as the statement descriptor",
 		},
 		"statement_descriptor_suffix": {
 			Type:             "string",
@@ -16016,7 +16014,6 @@ var V1PaymentIntentsConfirm = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
-				{Value: "vipps"},
 				{Value: "wechat_pay"},
 				{Value: "wero"},
 				{Value: "zip"},
@@ -17388,20 +17385,6 @@ var V1PaymentIntentsConfirm = resource.OperationSpec{
 				{Value: "automatic"},
 				{Value: "instant"},
 				{Value: "microdeposits"},
-			},
-		},
-		"payment_method_options.vipps.capture_method": {
-			Type:             "string",
-			ShortDescription: "Controls when the funds are captured from the customer's account",
-			Enum: []resource.EnumSpec{
-				{Value: "manual"},
-			},
-		},
-		"payment_method_options.vipps.setup_future_usage": {
-			Type:             "string",
-			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
-			Enum: []resource.EnumSpec{
-				{Value: "none"},
 			},
 		},
 		"payment_method_options.wechat_pay.app_id": {
@@ -18037,7 +18020,6 @@ var V1PaymentIntentsCreate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
-				{Value: "vipps"},
 				{Value: "wechat_pay"},
 				{Value: "wero"},
 				{Value: "zip"},
@@ -19409,20 +19391,6 @@ var V1PaymentIntentsCreate = resource.OperationSpec{
 				{Value: "automatic"},
 				{Value: "instant"},
 				{Value: "microdeposits"},
-			},
-		},
-		"payment_method_options.vipps.capture_method": {
-			Type:             "string",
-			ShortDescription: "Controls when the funds are captured from the customer's account",
-			Enum: []resource.EnumSpec{
-				{Value: "manual"},
-			},
-		},
-		"payment_method_options.vipps.setup_future_usage": {
-			Type:             "string",
-			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
-			Enum: []resource.EnumSpec{
-				{Value: "none"},
 			},
 		},
 		"payment_method_options.wechat_pay.app_id": {
@@ -20147,7 +20115,6 @@ var V1PaymentIntentsUpdate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
-				{Value: "vipps"},
 				{Value: "wechat_pay"},
 				{Value: "wero"},
 				{Value: "zip"},
@@ -21519,20 +21486,6 @@ var V1PaymentIntentsUpdate = resource.OperationSpec{
 				{Value: "automatic"},
 				{Value: "instant"},
 				{Value: "microdeposits"},
-			},
-		},
-		"payment_method_options.vipps.capture_method": {
-			Type:             "string",
-			ShortDescription: "Controls when the funds are captured from the customer's account",
-			Enum: []resource.EnumSpec{
-				{Value: "manual"},
-			},
-		},
-		"payment_method_options.vipps.setup_future_usage": {
-			Type:             "string",
-			ShortDescription: "Indicates that you intend to make future payments with this PaymentIntent's payment method",
-			Enum: []resource.EnumSpec{
-				{Value: "none"},
 			},
 		},
 		"payment_method_options.wechat_pay.app_id": {
@@ -22918,15 +22871,6 @@ var V1PaymentMethodConfigurationsCreate = resource.OperationSpec{
 				{Value: "on"},
 			},
 		},
-		"vipps.display_preference.preference": {
-			Type:             "string",
-			ShortDescription: "The account's preference for whether or not to display this payment method",
-			Enum: []resource.EnumSpec{
-				{Value: "none"},
-				{Value: "off"},
-				{Value: "on"},
-			},
-		},
 		"wechat_pay.display_preference.preference": {
 			Type:             "string",
 			ShortDescription: "The account's preference for whether or not to display this payment method",
@@ -23546,15 +23490,6 @@ var V1PaymentMethodConfigurationsUpdate = resource.OperationSpec{
 				{Value: "on"},
 			},
 		},
-		"vipps.display_preference.preference": {
-			Type:             "string",
-			ShortDescription: "The account's preference for whether or not to display this payment method",
-			Enum: []resource.EnumSpec{
-				{Value: "none"},
-				{Value: "off"},
-				{Value: "on"},
-			},
-		},
 		"wechat_pay.display_preference.preference": {
 			Type:             "string",
 			ShortDescription: "The account's preference for whether or not to display this payment method",
@@ -24066,7 +24001,6 @@ var V1PaymentMethodsCreate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
-				{Value: "vipps"},
 				{Value: "wechat_pay"},
 				{Value: "wero"},
 				{Value: "zip"},
@@ -24227,7 +24161,6 @@ var V1PaymentMethodsList = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
-				{Value: "vipps"},
 				{Value: "wechat_pay"},
 				{Value: "wero"},
 				{Value: "zip"},
@@ -25974,7 +25907,7 @@ var V1PricesCreate = resource.OperationSpec{
 		},
 		"tax_behavior": {
 			Type:             "string",
-			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-categories-tax-behavior#setting-a-default-tax-behavior-(recommended)) was not provided in the Stripe Tax settings",
+			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior#set-default-tax-behavior) was not provided in the Stripe Tax settings",
 			MostCommon:       true,
 			Enum: []resource.EnumSpec{
 				{Value: "exclusive"},
@@ -26119,7 +26052,7 @@ var V1PricesUpdate = resource.OperationSpec{
 		},
 		"tax_behavior": {
 			Type:             "string",
-			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-categories-tax-behavior#setting-a-default-tax-behavior-(recommended)) was not provided in the Stripe Tax settings",
+			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior#set-default-tax-behavior) was not provided in the Stripe Tax settings",
 			MostCommon:       true,
 			Enum: []resource.EnumSpec{
 				{Value: "exclusive"},
@@ -26320,7 +26253,7 @@ var V1ProductsCreate = resource.OperationSpec{
 		},
 		"default_price_data.tax_behavior": {
 			Type:             "string",
-			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-categories-tax-behavior#setting-a-default-tax-behavior-(recommended)) was not provided in the Stripe Tax settings",
+			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior#set-default-tax-behavior) was not provided in the Stripe Tax settings",
 			Enum: []resource.EnumSpec{
 				{Value: "exclusive"},
 				{Value: "inclusive"},
@@ -28809,7 +28742,6 @@ var V1SetupIntentsConfirm = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
-				{Value: "vipps"},
 				{Value: "wechat_pay"},
 				{Value: "wero"},
 				{Value: "zip"},
@@ -29451,7 +29383,7 @@ var V1SetupIntentsCreate = resource.OperationSpec{
 		},
 		"on_behalf_of": {
 			Type:             "string",
-			ShortDescription: "The Stripe account ID created for this SetupIntent",
+			ShortDescription: "The Stripe account ID for which this SetupIntent is created",
 		},
 		"payment_method": {
 			Type:             "string",
@@ -29806,7 +29738,6 @@ var V1SetupIntentsCreate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
-				{Value: "vipps"},
 				{Value: "wechat_pay"},
 				{Value: "wero"},
 				{Value: "zip"},
@@ -30401,7 +30332,7 @@ var V1SetupIntentsList = resource.OperationSpec{
 		},
 		"customer_account": {
 			Type:             "string",
-			ShortDescription: "Only return SetupIntents for the account specified by this customer ID",
+			ShortDescription: "Only return SetupIntents for the account representing the customer that this ID specifies",
 		},
 		"ending_before": {
 			Type:             "string",
@@ -30823,7 +30754,6 @@ var V1SetupIntentsUpdate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
-				{Value: "vipps"},
 				{Value: "wechat_pay"},
 				{Value: "wero"},
 				{Value: "zip"},
@@ -32033,7 +31963,7 @@ var V1SubscriptionItemsCreate = resource.OperationSpec{
 		},
 		"price_data.tax_behavior": {
 			Type:             "string",
-			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-categories-tax-behavior#setting-a-default-tax-behavior-(recommended)) was not provided in the Stripe Tax settings",
+			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior#set-default-tax-behavior) was not provided in the Stripe Tax settings",
 			Enum: []resource.EnumSpec{
 				{Value: "exclusive"},
 				{Value: "inclusive"},
@@ -32184,7 +32114,7 @@ var V1SubscriptionItemsUpdate = resource.OperationSpec{
 		},
 		"price_data.tax_behavior": {
 			Type:             "string",
-			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-categories-tax-behavior#setting-a-default-tax-behavior-(recommended)) was not provided in the Stripe Tax settings",
+			ShortDescription: "Only required if a [default tax behavior](https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior#set-default-tax-behavior) was not provided in the Stripe Tax settings",
 			Enum: []resource.EnumSpec{
 				{Value: "exclusive"},
 				{Value: "inclusive"},
@@ -38314,7 +38244,6 @@ var V1TestHelpersConfirmationTokensCreate = resource.OperationSpec{
 				{Value: "twint"},
 				{Value: "upi"},
 				{Value: "us_bank_account"},
-				{Value: "vipps"},
 				{Value: "wechat_pay"},
 				{Value: "wero"},
 				{Value: "zip"},
