@@ -429,6 +429,7 @@ func TestAIAgentDetection_AllAgents(t *testing.T) {
 		expected string
 	}{
 		{"Antigravity", "ANTIGRAVITY_CLI_ALIAS", "true", "antigravity"},
+		{"Antigravity agent", "ANTIGRAVITY_AGENT", "1", "antigravity"},
 		{"Claude Code", "CLAUDECODE", "true", "claude_code"},
 		{"Cline", "CLINE_ACTIVE", "true", "cline"},
 		{"Codex CLI sandbox", "CODEX_SANDBOX", "true", "codex_cli"},
@@ -469,7 +470,7 @@ func TestAIAgentDetection_Priority(t *testing.T) {
 
 func clearAgentEnv(t *testing.T) {
 	for _, key := range []string{
-		"ANTIGRAVITY_CLI_ALIAS", "CLAUDECODE", "CLINE_ACTIVE", "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
+		"ANTIGRAVITY_AGENT", "ANTIGRAVITY_CLI_ALIAS", "CLAUDECODE", "CLINE_ACTIVE", "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
 		"CODEX_SANDBOX", "CODEX_THREAD_ID", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_CI",
 		"CURSOR_AGENT", "GEMINI_CLI", "OPENCODE", "OPENCLAW_SHELL",
 		"AI_AGENT", "AGENT", "CLAUDE_CODE_ENTRYPOINT", "__CFBundleIdentifier",

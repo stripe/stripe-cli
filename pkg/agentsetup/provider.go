@@ -43,6 +43,7 @@ type ProviderConfig struct {
 func DefaultProviders() map[string]Provider {
 	lookPath, run := lazyExecutableResolver()
 	scanner := Scanner{LookPath: lookPath}.withDefaults()
+	antigravity := NewAntigravityProvider(scanner, run)
 	claude := NewClaudeProvider(scanner, run)
 	codex := NewCodexProvider(scanner, run)
 	cursor := NewCursorProvider(scanner)
@@ -50,12 +51,13 @@ func DefaultProviders() map[string]Provider {
 	kiro := NewKiroProvider(scanner)
 	openclaw := NewOpenclawProvider(scanner, run)
 	return map[string]Provider{
-		claude.ID():   claude,
-		codex.ID():    codex,
-		cursor.ID():   cursor,
-		grok.ID():     grok,
-		kiro.ID():     kiro,
-		openclaw.ID(): openclaw,
+		antigravity.ID(): antigravity,
+		claude.ID():      claude,
+		codex.ID():       codex,
+		cursor.ID():      cursor,
+		grok.ID():        grok,
+		kiro.ID():        kiro,
+		openclaw.ID():    openclaw,
 	}
 }
 

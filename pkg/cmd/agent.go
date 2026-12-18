@@ -35,6 +35,7 @@ var agentClientID = map[string]string{
 	"grok":        agentsetup.ClientGrok,
 	"openclaw":    agentsetup.ClientOpenclaw,
 	"kiro":        agentsetup.ClientKiro,
+	"antigravity": agentsetup.ClientAntigravity,
 }
 
 // providerOrder is the canonical display order for known clients. Providers not
@@ -46,6 +47,7 @@ var providerOrder = []string{
 	agentsetup.ClientGrok,
 	agentsetup.ClientOpenclaw,
 	agentsetup.ClientKiro,
+	agentsetup.ClientAntigravity,
 }
 
 type agentCmd struct {
@@ -873,6 +875,7 @@ Supported clients for automatic setup:
   • Grok Build    https://x.ai/build
   • OpenClaw      https://openclaw.ai
   • Kiro          https://kiro.dev/
+  • Antigravity   https://antigravity.google
 
 You can still install Stripe skills.
 `)
@@ -888,6 +891,7 @@ Supported clients for automatic setup:
   • Grok Build    https://x.ai/build
   • OpenClaw      https://openclaw.ai
   • Kiro          https://kiro.dev/
+  • Antigravity   https://antigravity.google
 
 Once a client is installed, re-run: stripe agent setup
 `)

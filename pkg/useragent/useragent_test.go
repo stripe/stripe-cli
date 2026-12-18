@@ -386,6 +386,18 @@ func TestObservedAgentSessions(t *testing.T) {
 			description: "Kiro's shell sets KIRO_SESSION_ID, and " +
 				"reports no version through the AI_AGENT/AGENT convention",
 		},
+		{
+			name: "antigravity agent",
+			envs: map[string]string{
+				"ANTIGRAVITY_AGENT": "1",
+			},
+			agent:    "antigravity",
+			hostKind: "",
+			hostRaw:  "",
+			version:  "",
+			description: "Observed in an Antigravity agent session (ANTIGRAVITY_AGENT without " +
+				"ANTIGRAVITY_CLI_ALIAS); reports no host or version through AI_AGENT/AGENT",
+		},
 	}
 
 	for _, tt := range tests {
