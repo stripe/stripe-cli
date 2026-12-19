@@ -164,9 +164,11 @@ func (p *Proxy) Run(ctx context.Context) error {
 	for nAttempts < maxConnectAttempts {
 		session, err := p.createSession(ctx)
 		if err != nil {
-			p.cfg.OutCh <- websocket.ErrorElement{
-				Error: errorcategory.Errorf(errorcategory.Auth, "Error while authenticating with Stripe: %w", err),
+			displayErr := errorcategory.Errorf(errorcategory.Auth, "Error while authenticating with Stripe: %w", err)
+			if authErr, ok := stripeauth.IsAuthorizationClientError(err); ok && authErr.StatusCode == http.StatusUnauthorized && authErr.HasOAKContext {
+				displayErr = fmt.Errorf("%w\nWebhook forwarding has stopped. This listener uses the OAuth credentials loaded at startup; `stripe login` checks your saved login separately. If that login has been refreshed, restart `stripe listen` to load it. If authentication still fails, run `stripe login` and restart `stripe listen`", displayErr)
 			}
+			p.cfg.OutCh <- websocket.ErrorElement{Error: displayErr}
 			return err
 		}
 

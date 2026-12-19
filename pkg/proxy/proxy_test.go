@@ -12,6 +12,7 @@ import (
 	"github.com/stripe/stripe-cli/pkg/errorcategory"
 	"github.com/stripe/stripe-cli/pkg/requests"
 	"github.com/stripe/stripe-cli/pkg/stripe"
+	"github.com/stripe/stripe-cli/pkg/stripeauth"
 	"github.com/stripe/stripe-cli/pkg/websocket"
 )
 
@@ -335,4 +336,71 @@ func TestRun_NoRetryOnAuthorizationClientError_TooManyRequests(t *testing.T) {
 	category, ok := errorcategory.Get(err)
 	require.True(t, ok)
 	require.Equal(t, errorcategory.RateLimit, category)
+}
+
+// Exercise the HTTP authorization parser and terminal error channel, rather than
+// constructing an error directly: OAuth guidance must depend on request context,
+// not a guess based on the server's message or a 401 alone.
+func TestRun_OAuthAuthorizationDiagnostics(t *testing.T) {
+	const expiredBody = `{"error":{"message":"Expired OAuth token","type":"invalid_request_error"}}`
+	for _, tc := range []struct {
+		name         string
+		credentials  stripe.Credentials
+		status       int
+		body         string
+		wantGuidance bool
+	}{
+		{"expired OAuth", stripe.NewOAKCredentials("oak_synthetic", "context_synthetic", false), http.StatusUnauthorized, expiredBody, true},
+		{"other OAuth rejection", stripe.NewOAKCredentials("oak_synthetic", "context_synthetic", false), http.StatusUnauthorized, `{"error":{"message":"Token revoked"}}`, true},
+		{"unstructured OAuth rejection", stripe.NewOAKCredentials("oak_synthetic", "context_synthetic", false), http.StatusUnauthorized, `unauthorized`, true},
+		{"API key rejection", stripe.NewAPIKeyCredentials("sk_test_synthetic"), http.StatusUnauthorized, expiredBody, false},
+		{"OAuth permission error", stripe.NewOAKCredentials("oak_synthetic", "context_synthetic", false), http.StatusForbidden, `{"error":{"code":"more_permissions_required"}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			attempts := 0
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				attempts++
+				require.Equal(t, http.MethodPost, r.Method)
+				require.Equal(t, "/v1/stripecli/sessions", r.URL.Path)
+				require.Equal(t, "Bearer "+tc.credentials.Token, r.Header.Get("Authorization"))
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer ts.Close()
+			baseURL, err := url.Parse(ts.URL)
+			require.NoError(t, err)
+			out := make(chan websocket.IElement, 2)
+			p, err := Init(context.Background(), &Config{
+				Client: &stripe.Client{Credentials: tc.credentials, BaseURL: baseURL}, OutCh: out,
+			})
+			require.NoError(t, err)
+			returnedErr := p.Run(context.Background())
+			require.Error(t, returnedErr)
+			require.Equal(t, 1, attempts, "client errors remain terminal without retry")
+			var original *stripeauth.AuthorizeHTTPError
+			require.ErrorAs(t, returnedErr, &original)
+			require.Equal(t, tc.status, original.StatusCode)
+			require.Equal(t, tc.body, original.Body)
+			require.Equal(t, tc.credentials.OAKContext != "", original.HasOAKContext)
+			require.NotContains(t, returnedErr.Error(), "Webhook forwarding", "Run's return value remains unchanged")
+			<-out // Loading
+			displayed, ok := (<-out).(websocket.ErrorElement)
+			require.True(t, ok)
+			require.ErrorIs(t, displayed.Error, returnedErr, "preserve the original typed error")
+			category, ok := errorcategory.Get(displayed.Error)
+			require.True(t, ok)
+			require.Equal(t, errorcategory.Auth, category)
+			if tc.wantGuidance {
+				require.Contains(t, displayed.Error.Error(), "Webhook forwarding has stopped.")
+				require.Contains(t, displayed.Error.Error(), "OAuth credentials loaded at startup")
+				require.Contains(t, displayed.Error.Error(), "`stripe login` checks your saved login separately")
+				require.Contains(t, displayed.Error.Error(), "If that login has been refreshed, restart `stripe listen`")
+				require.Contains(t, displayed.Error.Error(), "If authentication still fails, run `stripe login` and restart `stripe listen`")
+			} else {
+				require.Equal(t, "Error while authenticating with Stripe: "+returnedErr.Error(), displayed.Error.Error())
+			}
+			_, open := <-out
+			require.False(t, open, "listener closes its output after the terminal error")
+		})
+	}
 }
