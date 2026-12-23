@@ -4,10 +4,13 @@ import (
 	"errors"
 	"io"
 	"os"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/stripe/stripe-cli/pkg/errorcategory"
 )
 
 func TestDetectShell(t *testing.T) {
@@ -149,17 +152,36 @@ func TestGenShellCreatesFile(t *testing.T) {
 				assert.NotEmpty(t, content)
 				assert.Contains(t, string(content), tt.contentMatch)
 
+				// A new script gets the same umask-governed mode as any other new file.
+				require.NoError(t, os.WriteFile("reference", nil, 0o666))
+				assert.Equal(t, fileMode(t, "reference"), fileMode(t, tt.filename))
+				require.NoError(t, os.Remove("reference"))
+
 				require.NoError(t, os.WriteFile(tt.filename, []byte("previous script"), 0o600))
+				require.NoError(t, os.Chmod(tt.filename, 0o640))
+				previousMode := fileMode(t, tt.filename)
 				require.NoError(t, tt.genFunc(false, false))
 				updated, err := os.ReadFile(tt.filename)
 				require.NoError(t, err)
 				assert.Contains(t, string(updated), tt.contentMatch)
+				assert.Equal(t, previousMode, fileMode(t, tt.filename))
+
+				entries, err := os.ReadDir(".")
+				require.NoError(t, err)
+				assert.Len(t, entries, 1)
 			})
 
 			t.Run("refuses symlink output", func(t *testing.T) {
 				t.Chdir(t.TempDir())
-				require.NoError(t, os.Symlink("unused", tt.filename))
-				require.ErrorContains(t, tt.genFunc(false, false), "symlink")
+				if err := os.Symlink("unused", tt.filename); err != nil {
+					if runtime.GOOS == "windows" {
+						t.Skipf("creating symlinks requires extra privileges on Windows: %v", err)
+					}
+					require.NoError(t, err)
+				}
+				err := tt.genFunc(false, false)
+				require.ErrorContains(t, err, "symlink")
+				require.ErrorContains(t, err, "`--write-to-stdout`")
 				target, err := os.Readlink(tt.filename)
 				require.NoError(t, err)
 				assert.Equal(t, "unused", target)
@@ -167,6 +189,13 @@ func TestGenShellCreatesFile(t *testing.T) {
 			})
 		})
 	}
+}
+
+func fileMode(t *testing.T, name string) os.FileMode {
+	t.Helper()
+	info, err := os.Stat(name)
+	require.NoError(t, err)
+	return info.Mode().Perm()
 }
 
 func TestWriteCompletionFilePreservesPreviousScriptOnError(t *testing.T) {
@@ -183,6 +212,23 @@ func TestWriteCompletionFilePreservesPreviousScriptOnError(t *testing.T) {
 	content, err := os.ReadFile(filename)
 	require.NoError(t, err)
 	assert.Equal(t, "previous script", string(content))
+	entries, err := os.ReadDir(".")
+	require.NoError(t, err)
+	assert.Len(t, entries, 1)
+}
+
+func TestWriteCompletionFileCategorizesRenameError(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const filename = "script"
+	require.NoError(t, os.Mkdir(filename, 0o755))
+	err := writeCompletionFile(filename, func(w io.Writer) error {
+		_, err := io.WriteString(w, "script")
+		return err
+	})
+	require.Error(t, err)
+	category, ok := errorcategory.Get(err)
+	require.True(t, ok)
+	assert.Equal(t, errorcategory.Filesystem, category)
 	entries, err := os.ReadDir(".")
 	require.NoError(t, err)
 	assert.Len(t, entries, 1)

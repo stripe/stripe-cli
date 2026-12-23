@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -124,19 +126,27 @@ func selectShell(shell string, writeToStdout bool) error {
 	}
 }
 
-// Write to a sibling file so a failed generation leaves the previous script intact.
+// writeCompletionFile generates into a sibling file and renames it into place,
+// so a failed generation leaves the previous script intact.
 func writeCompletionFile(filename string, generate func(io.Writer) error) error {
 	dir := filepath.Dir(filename)
 	if err := fsutil.RefuseWriteThroughSymlinkOS(filename, dir, filename); err != nil {
-		return err
+		return fmt.Errorf("%w; use `--write-to-stdout` to print the script instead", err)
 	}
 
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(filename)+"-*")
+	tmp, err := createCompletionTemp(filename)
 	if err != nil {
-		return fmt.Errorf("creating completion file %s: %w", filename, err)
+		return errorcategory.Errorf(errorcategory.Filesystem, "creating completion file %s: %w", filename, err)
 	}
+	defer os.Remove(tmp.Name())
 
-	err = generate(tmp)
+	// Regenerating keeps the mode of the script it replaces.
+	if info, statErr := os.Stat(filename); statErr == nil && info.Mode().IsRegular() {
+		err = tmp.Chmod(info.Mode().Perm())
+	}
+	if err == nil {
+		err = generate(tmp)
+	}
 	if closeErr := tmp.Close(); err == nil {
 		err = closeErr
 	}
@@ -144,10 +154,26 @@ func writeCompletionFile(filename string, generate func(io.Writer) error) error 
 		err = os.Rename(tmp.Name(), filename)
 	}
 	if err != nil {
-		_ = os.Remove(tmp.Name())
-		return fmt.Errorf("writing completion file %s: %w", filename, err)
+		return errorcategory.Errorf(errorcategory.Filesystem, "writing completion file %s: %w", filename, err)
 	}
 	return nil
+}
+
+// createCompletionTemp creates the sibling file with the umask-governed mode a
+// new script has always had; os.CreateTemp would make it 0600, which other
+// users cannot source once the script is moved to a shared directory.
+func createCompletionTemp(filename string) (*os.File, error) {
+	dir, base := filepath.Split(filename)
+	var tmp *os.File
+	var err error
+	for range 100 {
+		name := fmt.Sprintf("%s.%s-%d.tmp", dir, base, rand.Uint32())
+		tmp, err = os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		if !errors.Is(err, os.ErrExist) {
+			break
+		}
+	}
+	return tmp, err
 }
 
 func genZsh(writeToStdout bool, autoDetected bool) error {
