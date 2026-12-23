@@ -1,7 +1,10 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -9,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/stripe/stripe-cli/pkg/errorcategory"
+	"github.com/stripe/stripe-cli/pkg/fsutil"
 	"github.com/stripe/stripe-cli/pkg/validators"
 )
 
@@ -122,6 +126,56 @@ func selectShell(shell string, writeToStdout bool) error {
 	}
 }
 
+// writeCompletionFile generates into a sibling file and renames it into place,
+// so a failed generation leaves the previous script intact.
+func writeCompletionFile(filename string, generate func(io.Writer) error) error {
+	dir := filepath.Dir(filename)
+	if err := fsutil.RefuseWriteThroughSymlinkOS(filename, dir, filename); err != nil {
+		return fmt.Errorf("%w; use `--write-to-stdout` to print the script instead", err)
+	}
+
+	tmp, err := createCompletionTemp(filename)
+	if err != nil {
+		return errorcategory.Errorf(errorcategory.Filesystem, "creating completion file %s: %w", filename, err)
+	}
+	defer os.Remove(tmp.Name())
+
+	// Regenerating keeps the mode of the script it replaces.
+	if info, statErr := os.Stat(filename); statErr == nil && info.Mode().IsRegular() {
+		err = tmp.Chmod(info.Mode().Perm())
+	}
+	if err == nil {
+		err = generate(tmp)
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), filename)
+	}
+	if err != nil {
+		return errorcategory.Errorf(errorcategory.Filesystem, "writing completion file %s: %w", filename, err)
+	}
+	return nil
+}
+
+// createCompletionTemp creates the sibling file with the umask-governed mode a
+// new script has always had; os.CreateTemp would make it 0600, which other
+// users cannot source once the script is moved to a shared directory.
+func createCompletionTemp(filename string) (*os.File, error) {
+	dir, base := filepath.Split(filename)
+	var tmp *os.File
+	var err error
+	for range 100 {
+		name := fmt.Sprintf("%s.%s-%d.tmp", dir, base, rand.Uint32())
+		tmp, err = os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		if !errors.Is(err, os.ErrExist) {
+			break
+		}
+	}
+	return tmp, err
+}
+
 func genZsh(writeToStdout bool, autoDetected bool) error {
 	if writeToStdout {
 		return rootCmd.GenZshCompletion(os.Stdout)
@@ -133,7 +187,7 @@ func genZsh(writeToStdout bool, autoDetected bool) error {
 		fmt.Println("Generating zsh completion file: stripe-completion.zsh")
 	}
 
-	err := rootCmd.GenZshCompletionFile("stripe-completion.zsh")
+	err := writeCompletionFile("stripe-completion.zsh", rootCmd.GenZshCompletion)
 	if err == nil {
 		fmt.Printf("%s%s\n", instructionsHeader, zshCompletionInstructions)
 	}
@@ -152,7 +206,7 @@ func genBash(writeToStdout bool, autoDetected bool) error {
 		fmt.Println("Generating bash completion file: stripe-completion.bash")
 	}
 
-	err := rootCmd.GenBashCompletionFile("stripe-completion.bash")
+	err := writeCompletionFile("stripe-completion.bash", rootCmd.GenBashCompletion)
 	if err == nil {
 		switch runtime.GOOS {
 		case "darwin":
@@ -178,7 +232,9 @@ func genFish(writeToStdout bool, autoDetected bool) error {
 	}
 
 	// true enables completion descriptions (fish displays them inline during tab-complete)
-	err := rootCmd.GenFishCompletionFile("stripe.fish", true)
+	err := writeCompletionFile("stripe.fish", func(w io.Writer) error {
+		return rootCmd.GenFishCompletion(w, true)
+	})
 	if err == nil {
 		fmt.Printf("%s%s\n", instructionsHeader, fishCompletionInstructions)
 	}
