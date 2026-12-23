@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -9,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/stripe/stripe-cli/pkg/errorcategory"
+	"github.com/stripe/stripe-cli/pkg/fsutil"
 	"github.com/stripe/stripe-cli/pkg/validators"
 )
 
@@ -122,6 +124,32 @@ func selectShell(shell string, writeToStdout bool) error {
 	}
 }
 
+// Write to a sibling file so a failed generation leaves the previous script intact.
+func writeCompletionFile(filename string, generate func(io.Writer) error) error {
+	dir := filepath.Dir(filename)
+	if err := fsutil.RefuseWriteThroughSymlinkOS(filename, dir, filename); err != nil {
+		return err
+	}
+
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(filename)+"-*")
+	if err != nil {
+		return fmt.Errorf("creating completion file %s: %w", filename, err)
+	}
+
+	err = generate(tmp)
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), filename)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("writing completion file %s: %w", filename, err)
+	}
+	return nil
+}
+
 func genZsh(writeToStdout bool, autoDetected bool) error {
 	if writeToStdout {
 		return rootCmd.GenZshCompletion(os.Stdout)
@@ -133,7 +161,7 @@ func genZsh(writeToStdout bool, autoDetected bool) error {
 		fmt.Println("Generating zsh completion file: stripe-completion.zsh")
 	}
 
-	err := rootCmd.GenZshCompletionFile("stripe-completion.zsh")
+	err := writeCompletionFile("stripe-completion.zsh", rootCmd.GenZshCompletion)
 	if err == nil {
 		fmt.Printf("%s%s\n", instructionsHeader, zshCompletionInstructions)
 	}
@@ -152,7 +180,7 @@ func genBash(writeToStdout bool, autoDetected bool) error {
 		fmt.Println("Generating bash completion file: stripe-completion.bash")
 	}
 
-	err := rootCmd.GenBashCompletionFile("stripe-completion.bash")
+	err := writeCompletionFile("stripe-completion.bash", rootCmd.GenBashCompletion)
 	if err == nil {
 		switch runtime.GOOS {
 		case "darwin":
@@ -178,7 +206,9 @@ func genFish(writeToStdout bool, autoDetected bool) error {
 	}
 
 	// true enables completion descriptions (fish displays them inline during tab-complete)
-	err := rootCmd.GenFishCompletionFile("stripe.fish", true)
+	err := writeCompletionFile("stripe.fish", func(w io.Writer) error {
+		return rootCmd.GenFishCompletion(w, true)
+	})
 	if err == nil {
 		fmt.Printf("%s%s\n", instructionsHeader, fishCompletionInstructions)
 	}
