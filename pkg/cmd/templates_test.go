@@ -65,8 +65,7 @@ func TestFormatAgentGuidance(t *testing.T) {
 	assert.Contains(t, output, "stripe overview")
 	assert.Contains(t, output, "stripe --map")
 	assert.Contains(t, output, "stripe resources")
-	assert.Contains(t, output, "--parent[child]=value")
-	assert.Contains(t, output, "--parent.child=value")
+	assert.Contains(t, output, "Nested API fields use dotted flags, e.g. --parent.child=value. The bracket form --parent[child]=value also works.")
 	assert.NotContains(t, output, "--stripe-account", "should not show --stripe-account when flag is not defined")
 	assert.NotContains(t, output, "-d", "should not show -d when data flag is not defined")
 }
