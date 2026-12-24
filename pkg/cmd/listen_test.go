@@ -1,10 +1,15 @@
 package cmd
 
 import (
+	"os"
+	"strings"
 	"testing"
 
+	"github.com/kballard/go-shellquote"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/stripe/stripe-cli/pkg/errorcategory"
 )
 
 func TestIsThinEvent(t *testing.T) {
@@ -356,6 +361,90 @@ func TestValidateForwardingConfig(t *testing.T) {
 			} else {
 				assert.ErrorContains(t, err, tt.wantErr)
 			}
+		})
+	}
+}
+
+func TestMissingEventSelectionGuidance(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "direct forwarding",
+			args: []string{"--forward-to", "http://localhost:9876/custom-webhook"},
+		},
+		{
+			name: "Connect forwarding",
+			args: []string{"--forward-connect-to", "http://localhost:8765/connect-webhook"},
+		},
+		{
+			name: "both destinations",
+			args: []string{"--forward-to", "http://localhost:9876/direct", "--forward-connect-to", "http://localhost:8765/connect"},
+		},
+		{
+			name: "account selection",
+			args: []string{"--forward-to", "http://localhost:9876/webhook", "--events-from", "@accounts"},
+		},
+		{
+			name: "other flags and short aliases",
+			args: []string{"--skip-update", "-f", "http://localhost:9876/webhook", "--format", "json", "--events-from", "@self"},
+		},
+		{
+			name: "double dash as a flag value",
+			args: []string{"--forward-to", "http://localhost:9876/webhook", "--headers", "--", "--skip-update"},
+		},
+		{
+			name: "positional separator",
+			args: []string{"--forward-to", "http://localhost:9876/webhook", "--"},
+		},
+		{
+			name: "shell metacharacters in URL",
+			args: []string{"--forward-to", "http://localhost:9876/webhook?first=one&second=two"},
+		},
+		{
+			name: "spaces and quotes in URL",
+			args: []string{"--forward-connect-to", "http://localhost:8765/webhook?value=it's a $(literal) `value`"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lc := newListenCmd()
+			require.NoError(t, lc.cmd.ParseFlags(tt.args))
+			originalArgs := os.Args
+			os.Args = append([]string{"stripe", "listen"}, tt.args...)
+			t.Cleanup(func() { os.Args = originalArgs })
+			err := lc.runListenCmd(lc.cmd, nil)
+			require.Error(t, err)
+			category, ok := errorcategory.Get(err)
+			require.True(t, ok)
+			assert.Equal(t, errorcategory.UserInput, category)
+			assert.Contains(t, err.Error(), "--events, --all-snapshot, or --all-thin")
+			assert.Contains(t, err.Error(), "To forward all snapshot events, run:")
+
+			// Parse the command as a shell would, so URLs remain single literal
+			// arguments even when they contain spaces or shell metacharacters.
+			lines := strings.SplitN(err.Error(), "\n", 3)
+			require.Len(t, lines, 3)
+			command, err := shellquote.Split(strings.TrimSpace(lines[2]))
+			require.NoError(t, err)
+			wantCommand := append([]string{"stripe", "listen"}, tt.args...)
+			if tt.name == "positional separator" {
+				wantCommand = append(wantCommand[:len(wantCommand)-1], "--all-snapshot", "--")
+			} else {
+				wantCommand = append(wantCommand, "--all-snapshot")
+			}
+			require.Equal(t, wantCommand, command)
+			replacement := newListenCmd()
+			require.NoError(t, replacement.cmd.ParseFlags(command[2:]))
+			require.NoError(t, replacement.validateFlags())
+			assert.Equal(t, lc.forwardURL, replacement.forwardURL)
+			assert.Equal(t, lc.forwardConnectURL, replacement.forwardConnectURL)
+			assert.Equal(t, lc.forwardHeaders, replacement.forwardHeaders)
+			assert.Equal(t, lc.eventsFrom, replacement.eventsFrom)
+			snapshotEvents, thinEvents := replacement.resolveEvents()
+			assert.Equal(t, []string{"*"}, snapshotEvents)
+			assert.Empty(t, thinEvents)
 		})
 	}
 }

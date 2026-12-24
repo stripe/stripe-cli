@@ -8,11 +8,13 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/briandowns/spinner"
+	"github.com/kballard/go-shellquote"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -30,6 +32,8 @@ import (
 // thinEventPattern matches thin event types, which are namespaced by API
 // version (e.g. v1.billing.meter.no_meter_found, v2.core.account.created).
 var thinEventPattern = regexp.MustCompile(`^v\d+\.`)
+
+var errListenEventSelectionRequired = errorcategory.UserInputErrorf("must specify events to forward using --events, --all-snapshot, or --all-thin")
 
 const (
 	webhooksWebSocketFeature     = "webhooks"
@@ -162,6 +166,16 @@ func (lc *listenCmd) runListenCmd(cmd *cobra.Command, args []string) error {
 	// Validate flags before touching credentials or the network, so a bad flag
 	// combination reports itself rather than failing on something downstream.
 	if err := lc.validateFlags(); err != nil {
+		if errors.Is(err, errListenEventSelectionRequired) {
+			command := slices.Clone(os.Args)
+			index := len(command)
+			if cmd.ArgsLenAtDash() >= 0 {
+				// listen accepts no positional arguments, so a separator is last.
+				index--
+			}
+			command = slices.Insert(command, index, "--all-snapshot")
+			return fmt.Errorf("%w.\nTo forward all snapshot events, run:\n  %s", err, shellquote.Join(command...))
+		}
 		return err
 	}
 
@@ -622,7 +636,7 @@ func (lc *listenCmd) validateForwardingConfig() error {
 	// would POST every event on the account to the user's endpoint. The
 	// deprecated flags carry their own subscription, so they satisfy this too.
 	if !lc.allSnapshot && !lc.allThin && len(lc.events) == 0 && !lc.usesDeprecatedThinFlags() {
-		return errorcategory.UserInputErrorf("must specify events to forward using --events, --all-snapshot, or --all-thin")
+		return errListenEventSelectionRequired
 	}
 
 	// --events-from @self drops Connect events, so a Connect destination would
