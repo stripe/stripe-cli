@@ -51,6 +51,7 @@ func TestRecordUnknownCommand_NotInAgentEnv(t *testing.T) {
 }
 
 func TestRecordUnknownCommand_InAgentEnv_BatchesCommands(t *testing.T) {
+	clearAgentEnv(t)
 	t.Setenv("CLAUDECODE", "1")
 
 	tmpDir := t.TempDir()
@@ -78,6 +79,7 @@ func TestRecordUnknownCommand_InAgentEnv_BatchesCommands(t *testing.T) {
 }
 
 func TestRecordUnknownCommand_InAgentEnv_SendsAtBatchSize(t *testing.T) {
+	clearAgentEnv(t)
 	t.Setenv("CLAUDECODE", "1")
 
 	tmpDir := t.TempDir()
@@ -123,6 +125,7 @@ func TestSanitizeUnknownCommand_NoArgs(t *testing.T) {
 }
 
 func TestRecordUnknownCommand_NoTelemetryClient(t *testing.T) {
+	clearAgentEnv(t)
 	t.Setenv("CLAUDECODE", "1")
 
 	tmpDir := t.TempDir()

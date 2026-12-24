@@ -347,6 +347,7 @@ func TestProvidersUseSelectedExecutable(t *testing.T) {
 		"codex":    NewCodexProvider,
 		"grok":     NewGrokProvider,
 		"openclaw": NewOpenclawProvider,
+		"agy":      NewAntigravityProvider,
 	}
 	for binary, newProvider := range constructors {
 		t.Run(binary, func(t *testing.T) {
